@@ -427,4 +427,5 @@ class HoldoutSplitter(PartitionSplitter):
         "ImageClassificationTask",
         "TranslationTask",
         "RegressionTask",
+        "InstructionTuningTask",
     ]

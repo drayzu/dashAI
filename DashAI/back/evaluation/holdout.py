@@ -75,4 +75,7 @@ class HoldoutEvaluationStrategy(SinglePartitionEvaluationStrategy):
         "ImageClassificationTask",
         "TranslationTask",
         "RegressionTask",
+        # Holdout only: fine-tuning a language model once per fold of a
+        # cross-validation would multiply hours of training.
+        "InstructionTuningTask",
     ]
