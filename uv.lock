@@ -22,18 +22,18 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 conflicts = [[
@@ -339,18 +339,18 @@ version = "0.8.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [
@@ -405,18 +405,18 @@ version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [
@@ -556,6 +556,26 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/43/65/318323f98dbee45d42dff61d8f047181bc6f2268a9068cfad035a46be5af/beautifulsoup4-4.15.0.tar.gz", hash = "sha256:288e3ca7d54b06f2ac191970bc275c1939cb46d450b255bf6718b04aa37ab4f7", size = 632571, upload-time = "2026-06-07T16:44:20.453Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/c6/92fcd42f1ba33e1184263f25bfabf3d27c383410470f169e4b8163bf9c17/beautifulsoup4-4.15.0-py3-none-any.whl", hash = "sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9", size = 109924, upload-time = "2026-06-07T16:44:21.566Z" },
+]
+
+[[package]]
+name = "bitsandbytes"
+version = "0.50.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "packaging" },
+    { name = "torch", version = "2.11.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "extra == 'extra-6-dashai-cuda'" },
+    { name = "torch", version = "2.13.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version < '3.15' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu') or (python_full_version >= '3.15' and extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda') or (sys_platform != 'darwin' and extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda')" },
+    { name = "torch", version = "2.13.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda') or (extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda')" },
+    { name = "torch", version = "2.13.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.15' and extra == 'extra-6-dashai-cpu') or (python_full_version < '3.15' and extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda') or (sys_platform != 'darwin' and extra == 'extra-6-dashai-cpu')" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/55/bf/5290208ce1ecf0f2e6a916fc72a75f6e68021ecfd69e7014fc95998532eb/bitsandbytes-0.50.2-py3-none-macosx_14_0_arm64.whl", hash = "sha256:4311f52a880b341bada639e4edd1a3c8d786830c9c93cdde29eaa1f062c8f8e5", size = 123541, upload-time = "2026-08-27T00:10:48.726Z" },
+    { url = "https://files.pythonhosted.org/packages/88/d5/b2cb5b5a9daf7349a02b1af2c49b6a044fda2702c9cc5dc296f648358327/bitsandbytes-0.50.2-py3-none-manylinux_2_24_aarch64.whl", hash = "sha256:d5772560dd94c4d9c57f50c9b017450a1707f7687bfd4b3dc86f7342aafe721e", size = 23777467, upload-time = "2026-08-27T00:10:50.92Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/6e/e4e8b75716dbe5e50964f070266e06f4e6806ce051bfb97f52ee162b9310/bitsandbytes-0.50.2-py3-none-manylinux_2_24_x86_64.whl", hash = "sha256:55348a9a4a21bfd99cf8c7b32fe67b4030ae5c2a05738e03c1747f65fa6ec283", size = 43139553, upload-time = "2026-08-27T00:10:54.751Z" },
+    { url = "https://files.pythonhosted.org/packages/72/82/742dc27a1feab90c8f87f2ed14e6d72d05f9e1cf764b4d2ba30aa9b4a2cb/bitsandbytes-0.50.2-py3-none-win_amd64.whl", hash = "sha256:c697963c8fda3dcd0d7ebd9b5211ae4067feef7cd06e0350d4e816a434fe683d", size = 39096375, upload-time = "2026-08-27T00:10:58.297Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/57/61636c5b11b0a32e505127a6dce6fa8fcbf73978babe8fa37082ab547f1c/bitsandbytes-0.50.2-py3-none-win_arm64.whl", hash = "sha256:8437ab68a04ea56daf1d6ecb54230fb1d88be4b89fe2d79bc399bc0203b487cf", size = 1058684, upload-time = "2026-08-27T00:11:00.664Z" },
 ]
 
 [[package]]
@@ -1558,6 +1578,10 @@ cuda = [
     { name = "torch", version = "2.11.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" } },
     { name = "torchvision", version = "0.26.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" } },
 ]
+finetuning = [
+    { name = "bitsandbytes" },
+    { name = "peft" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -1578,6 +1602,7 @@ requires-dist = [
     { name = "alembic" },
     { name = "arviz", specifier = "<1.0.0" },
     { name = "beartype" },
+    { name = "bitsandbytes", marker = "extra == 'finetuning'", specifier = ">=0.45" },
     { name = "cmaes" },
     { name = "controlnet-aux" },
     { name = "cryptography", specifier = ">=49.0.0" },
@@ -1614,6 +1639,7 @@ requires-dist = [
     { name = "pandas", specifier = "<3.0.0" },
     { name = "pdfminer-six" },
     { name = "pdfplumber" },
+    { name = "peft", marker = "extra == 'finetuning'", specifier = ">=0.13" },
     { name = "pillow" },
     { name = "pip", specifier = ">=22.2" },
     { name = "plotly" },
@@ -1649,7 +1675,7 @@ requires-dist = [
     { name = "wordcloud" },
     { name = "xlrd" },
 ]
-provides-extras = ["cpu", "cuda"]
+provides-extras = ["cpu", "cuda", "finetuning"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3215,8 +3241,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -3247,8 +3273,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -4733,6 +4759,30 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/05/56/6f450312ba05a27d7713b73857c1a25100dbda04fbc1331b13fb227a607d/pdfplumber-0.11.10.tar.gz", hash = "sha256:b95b2d28c66efb0a794a83b88c6c6aea5987532a445d20a1cbcfa657022e6e57", size = 102892, upload-time = "2026-06-15T03:31:31.035Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a2/9a/07d658e1e7fad860f1c541ab941348125dbdab773be3a0afaf32361866c7/pdfplumber-0.11.10-py3-none-any.whl", hash = "sha256:7741ea81bf165b474b153e6789d10d18e06b6ddcf3ec84289c3ef2fed6802580", size = 60047, upload-time = "2026-06-15T03:31:29.702Z" },
+]
+
+[[package]]
+name = "peft"
+version = "0.21.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "accelerate" },
+    { name = "huggingface-hub" },
+    { name = "numpy" },
+    { name = "packaging" },
+    { name = "psutil" },
+    { name = "pyyaml" },
+    { name = "safetensors" },
+    { name = "torch", version = "2.11.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "extra == 'extra-6-dashai-cuda'" },
+    { name = "torch", version = "2.13.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version < '3.15' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu') or (python_full_version >= '3.15' and extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda') or (sys_platform != 'darwin' and extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda')" },
+    { name = "torch", version = "2.13.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda') or (extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda')" },
+    { name = "torch", version = "2.13.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.15' and extra == 'extra-6-dashai-cpu') or (python_full_version < '3.15' and extra == 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda') or (sys_platform != 'darwin' and extra == 'extra-6-dashai-cpu')" },
+    { name = "tqdm" },
+    { name = "transformers" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/80/af/2e08abf1cd3b8792a02f5116808f2398c2f77ecdff801ced2ce16007a6f9/peft-0.21.2.tar.gz", hash = "sha256:b803ccfb3f3f316004d850284306687833a2235ea278fb56abc856203456142e", size = 983614, upload-time = "2026-10-01T10:26:36.129Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/0b/59441cdbfdd342ed03c08af90a2fe16173f0cd48ab219f523b39ca059a79/peft-0.21.2-py3-none-any.whl", hash = "sha256:106ab6077ff72c54d21577f9af5970e34bac7582cb14209f7b2b511e322a4eae", size = 835427, upload-time = "2026-10-01T10:26:34.085Z" },
 ]
 
 [[package]]
@@ -6617,18 +6667,18 @@ version = "1.17.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [
@@ -7133,18 +7183,18 @@ version = "9.0.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [
@@ -7626,18 +7676,18 @@ version = "2026.3.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [
@@ -7803,8 +7853,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -7883,8 +7933,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -7938,8 +7988,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -8010,8 +8060,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -8075,8 +8125,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -8119,8 +8169,8 @@ resolution-markers = [
     "python_full_version == '3.12.*' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
 ]
 dependencies = [
@@ -8841,18 +8891,18 @@ version = "0.9.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [
@@ -8906,18 +8956,18 @@ version = "3.2.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
-    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra == 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'darwin' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32' and extra == 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
+    "python_full_version < '3.11.5' and sys_platform != 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
     "python_full_version < '3.11.5' and sys_platform == 'win32' and extra != 'extra-6-dashai-cpu' and extra != 'extra-6-dashai-cuda'",
 ]
 dependencies = [

@@ -109,6 +109,11 @@ cpu = [
 # PyTorch CUDA 12.8 wheels; llama-cpp-python needs CMAKE_ARGS="-DGGML_CUDA=on"
 # at install time to compile with CUDA offload (see Dockerfile.cuda)
 cuda = ["torch", "torchvision", "llama-cpp-python"]
+# Fine-tuning language models with LoRA adapters (InstructionTuningTask).
+# peft builds the adapters; bitsandbytes loads the base model in 4 bits for
+# QLoRA and needs an NVIDIA GPU. The models import both lazily, so DashAI
+# starts and lists them without this extra installed.
+finetuning = ["peft>=0.13", "bitsandbytes>=0.45"]
 
 [project.urls]
 Homepage = "https://github.com/DashAISoftware/DashAI"
