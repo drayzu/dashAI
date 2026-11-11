@@ -157,7 +157,7 @@ def test_the_context_follows_the_instruction_in_the_user_message():
     ]
 
 
-@pytest.mark.parametrize("context", [None, "", "   "])
+@pytest.mark.parametrize("context", [None, "", "   ", float("nan")])
 def test_an_empty_context_adds_nothing(context):
     assert build_messages("Summarize.", context, "Be brief.")[1] == {
         "role": "user",

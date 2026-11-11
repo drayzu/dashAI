@@ -70,8 +70,10 @@ def build_messages(
     template falls back to the model's own default.
     """
     user = str(instruction).strip()
-    if context is not None and str(context).strip():
-        user = f"{user}\n\n{str(context).strip()}"
+    # Only text counts: an empty cell may arrive as None or as a float NaN,
+    # and str(NaN) would put the word "nan" in the prompt.
+    if isinstance(context, str) and context.strip():
+        user = f"{user}\n\n{context.strip()}"
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
