@@ -68,6 +68,22 @@ def build_messages(
     user message, separated by a blank line: it is the text the instruction
     refers to. An empty system prompt adds no system message, so the chat
     template falls back to the model's own default.
+
+    Parameters
+    ----------
+    instruction : str
+        What is asked of the model.
+    context : str, optional
+        Text the instruction refers to. None, an empty string or a value that
+        is not text (an empty CSV cell may arrive as a float NaN) means the
+        row has no context.
+    system_prompt : str, optional
+        Instruction given to the model before the user message.
+
+    Returns
+    -------
+    list of dict
+        The chat messages, each with a ``role`` and a ``content``.
     """
     user = str(instruction).strip()
     # Only text counts: an empty cell may arrive as None or as a float NaN,
@@ -82,7 +98,20 @@ def build_messages(
 
 
 def build_prompt(tokenizer, messages: List[Dict[str, str]]) -> str:
-    """The prompt text, ending where the assistant's answer starts."""
+    """Turn chat messages into the prompt text the model was tuned with.
+
+    Parameters
+    ----------
+    tokenizer : transformers.PreTrainedTokenizerBase
+        A tokenizer with a chat template.
+    messages : list of dict
+        The messages of ``build_messages``.
+
+    Returns
+    -------
+    str
+        The prompt, ending where the assistant's answer starts.
+    """
     return tokenizer.apply_chat_template(
         messages, tokenize=False, add_generation_prompt=True
     )
@@ -96,6 +125,17 @@ def tokenize_example(
     The prompt and the response are tokenized separately so it is known
     exactly which tokens belong to each. The response ends with the
     end-of-turn token (``eos_token``), so the model also learns where to stop.
+
+    Parameters
+    ----------
+    tokenizer : transformers.PreTrainedTokenizerBase
+        The model's tokenizer.
+    prompt : str
+        The prompt text of ``build_prompt``.
+    response : str
+        The response the model should learn to give.
+    max_length : int
+        Maximum tokens of the example, prompt and response together.
 
     Returns
     -------
@@ -121,10 +161,21 @@ def tokenize_example(
 
 
 def _rows(x: "DashAIDataset") -> List[tuple]:
-    """(instruction, context) per row; the context is None without a column.
+    """Read the instruction and the context of every row.
 
     The task hands the inputs in a fixed order: the instruction first, then
     the context when the session chose one.
+
+    Parameters
+    ----------
+    x : DashAIDataset
+        The model's inputs.
+
+    Returns
+    -------
+    list of tuple
+        ``(instruction, context)`` per row; the context is None when the
+        session has no context column.
     """
     columns = x.column_names
     instructions = list(x[columns[0]])
@@ -517,7 +568,26 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         self.training_summary: Dict = {}
 
     def _resolve_device(self, device: str) -> str:
-        """ "GPU" or "CPU". QLoRA cannot run without a GPU."""
+        """Decide where the model runs.
+
+        A GPU that was asked for but is not there falls back to the CPU, so a
+        run saved on a machine with a GPU still loads on one without.
+
+        Parameters
+        ----------
+        device : str
+            The device the user chose, "GPU" or "CPU".
+
+        Returns
+        -------
+        str
+            "GPU" or "CPU".
+
+        Raises
+        ------
+        ValueError
+            If QLoRA would have to run on the CPU: bitsandbytes needs a GPU.
+        """
         import torch
 
         on_gpu = device.upper() == "GPU" and torch.cuda.is_available()
@@ -529,7 +599,14 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         return "GPU" if on_gpu else "CPU"
 
     def _dtype(self):
-        """bfloat16 where the GPU computes in it natively, float32 elsewhere."""
+        """Choose the precision of the base model and of the training.
+
+        Returns
+        -------
+        torch.dtype
+            bfloat16 where the GPU computes in it natively (Ampere and
+            newer), float32 elsewhere.
+        """
         import torch
 
         if self.device == "GPU" and torch.cuda.get_device_capability()[0] >= 8:
@@ -537,7 +614,21 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         return torch.float32
 
     def _load_model(self, adapter_dir: Optional[str], params: dict):
-        """The base model with a new adapter, or with a saved one."""
+        """Load the base model and put an adapter on it.
+
+        Parameters
+        ----------
+        adapter_dir : str or None
+            A saved adapter to load. None creates a new one.
+        params : dict
+            The validated parameters, for the adapter's rank, alpha and
+            dropout.
+
+        Returns
+        -------
+        peft.PeftModel
+            The base model, frozen, with the adapter on top.
+        """
         from peft import LoraConfig, PeftModel, get_peft_model
         from transformers import AutoModelForCausalLM
 
@@ -584,7 +675,18 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         return get_peft_model(base, config)
 
     def prompts(self, x: "DashAIDataset") -> List[str]:
-        """The prompt text of every row, as the model reads it."""
+        """Build the prompt of every row, as the model reads it.
+
+        Parameters
+        ----------
+        x : DashAIDataset
+            The model's inputs: the instruction and, optionally, the context.
+
+        Returns
+        -------
+        list of str
+            One prompt per row.
+        """
         return [
             build_prompt(
                 self.tokenizer, build_messages(instruction, context, self.system_prompt)
@@ -593,7 +695,21 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         ]
 
     def tokenize_data(self, x: "DashAIDataset", y: "DashAIDataset") -> List[Dict]:
-        """Training examples, with the loss only on the response."""
+        """Tokenize the training rows, with the loss only on the response.
+
+        Parameters
+        ----------
+        x : DashAIDataset
+            The model's inputs: the instruction and, optionally, the context.
+        y : DashAIDataset
+            The responses.
+
+        Returns
+        -------
+        list of dict
+            One example per row that fits in ``max_length``, with
+            ``input_ids``, ``attention_mask`` and ``labels``.
+        """
         responses = list(y[y.column_names[0]])
         examples = [
             tokenize_example(self.tokenizer, prompt, response, self.max_length)
@@ -620,6 +736,23 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
 
         With 0 epochs nothing is trained: the model is the base model with an
         adapter that changes nothing, so the run measures the base model.
+
+        Parameters
+        ----------
+        x_train : DashAIDataset
+            The instruction and, optionally, the context of each row.
+        y_train : DashAIDataset
+            The response of each row.
+        x_validation : DashAIDataset, optional
+            Validation inputs, scored every ``log_validation_every_n_epochs``
+            epochs when that is set.
+        y_validation : DashAIDataset, optional
+            Validation responses.
+
+        Returns
+        -------
+        LoraCausalLMMixin
+            The model, with its adapter trained.
         """
         import torch
 
@@ -717,7 +850,26 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         return self
 
     def predict(self, x_pred: "DashAIDataset") -> List[str]:
-        """Generate a response per row, greedily, so it is reproducible."""
+        """Generate a response per row.
+
+        The generation is greedy (no sampling), so the same model gives the
+        same answers and the metrics are reproducible.
+
+        Parameters
+        ----------
+        x_pred : DashAIDataset
+            The instruction and, optionally, the context of each row.
+
+        Returns
+        -------
+        list of str
+            One generated response per row, without the prompt.
+
+        Raises
+        ------
+        NotFittedError
+            If the model was not trained or loaded.
+        """
         import torch
 
         if not self.fitted:
@@ -765,7 +917,16 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         return responses
 
     def save(self, filename: Union[str, Path]) -> None:
-        """Save the adapter, the tokenizer and the parameters; not the base."""
+        """Save the adapter, the tokenizer and the parameters.
+
+        The base model is not saved: it stays in the component's download
+        folder, and ``load`` reads it from there.
+
+        Parameters
+        ----------
+        filename : str or Path
+            The run's folder.
+        """
         save_dir = Path(filename)
         if save_dir.exists() and save_dir.is_file():
             save_dir.unlink()
@@ -786,7 +947,23 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
 
     @classmethod
     def load(cls, filename: Union[str, Path]):
-        """Restore a saved run: the base model plus the saved adapter."""
+        """Restore a saved run: the base model plus the saved adapter.
+
+        Parameters
+        ----------
+        filename : str or Path
+            A folder written by ``save``.
+
+        Returns
+        -------
+        LoraCausalLMMixin
+            The model, ready to predict.
+
+        Raises
+        ------
+        ValueError
+            If the adapter was trained on another base model.
+        """
         info = json.loads((Path(filename) / cls.INFO_FILE).read_text("utf-8"))
         if info["base_model"] != cls.MODEL_NAME:
             raise ValueError(
