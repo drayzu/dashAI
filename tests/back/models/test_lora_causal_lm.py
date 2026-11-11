@@ -312,6 +312,14 @@ def test_predict_returns_one_text_per_row(tiny_base):
     assert all(isinstance(answer, str) for answer in answers)
 
 
+def test_predict_answers_every_row_when_the_last_batch_is_short(tiny_base):
+    model = TinyLoraModel(**_params(num_train_epochs=0, generation_batch_size=3))
+
+    answers = model.train(_x(), _y()).predict(_x())
+
+    assert len(answers) == len(ROWS)
+
+
 def test_predict_before_training_is_refused(tiny_base):
     from sklearn.exceptions import NotFittedError
 

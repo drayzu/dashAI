@@ -265,20 +265,16 @@ class LoraCausalLMSchema(BaseSchema):
         int_field(ge=1),
         placeholder=1,
         description=_ml(
-            "Examples processed together, in training and in generation. "
-            "Memory grows fast with it: the model scores every token against "
-            "its whole vocabulary.",
-            "Ejemplos procesados juntos, al entrenar y al generar. La memoria "
-            "crece rápido con él: el modelo puntúa cada token contra todo su "
-            "vocabulario.",
-            "Exemplos processados juntos, no treinamento e na geração. A "
-            "memória cresce rápido com ele: o modelo pontua cada token contra "
-            "todo o seu vocabulário.",
-            "Gemeinsam verarbeitete Beispiele, beim Training und beim "
-            "Generieren. Der Speicher wächst schnell damit: das Modell bewertet "
-            "jedes Token gegen sein ganzes Vokabular.",
-            "训练和生成时一起处理的样本数。内存随之快速增长："
-            "模型要用整个词表为每个词元打分。",
+            "Examples trained on together. Memory grows fast with it: the "
+            "model scores every token against its whole vocabulary.",
+            "Ejemplos con los que se entrena a la vez. La memoria crece rápido "
+            "con él: el modelo puntúa cada token contra todo su vocabulario.",
+            "Exemplos com os quais se treina ao mesmo tempo. A memória cresce "
+            "rápido com ele: o modelo pontua cada token contra todo o seu "
+            "vocabulário.",
+            "Gemeinsam trainierte Beispiele. Der Speicher wächst schnell damit: "
+            "das Modell bewertet jedes Token gegen sein ganzes Vokabular.",
+            "一起训练的样本数。内存随之快速增长：模型要用整个词表为每个词元打分。",
         ),
         alias=_ml(
             "Batch size",
@@ -432,6 +428,34 @@ class LoraCausalLMSchema(BaseSchema):
             "系统提示",
         ),
     )  # type: ignore
+    generation_batch_size: schema_field(
+        int_field(ge=1),
+        placeholder=16,
+        description=_ml(
+            "Rows answered together when the model is scored. Generating "
+            "keeps no gradients, so it takes far larger batches than training, "
+            "and one row at a time leaves the GPU mostly idle.",
+            "Filas que se responden a la vez al evaluar el modelo. Generar no "
+            "guarda gradientes, así que admite lotes mucho más grandes que el "
+            "entrenamiento, y de a una fila la GPU queda casi ociosa.",
+            "Linhas respondidas ao mesmo tempo ao avaliar o modelo. Gerar não "
+            "guarda gradientes, então aceita lotes muito maiores que o "
+            "treinamento, e uma linha por vez deixa a GPU quase ociosa.",
+            "Zeilen, die beim Bewerten des Modells gemeinsam beantwortet "
+            "werden. Beim Generieren werden keine Gradienten gespeichert, daher "
+            "sind viel größere Stapel als im Training möglich; Zeile für Zeile "
+            "bleibt die GPU fast ungenutzt.",
+            "评估模型时一起生成回答的行数。生成不保存梯度，因此可以使用比训练大得多的"
+            "批次；一次一行会让 GPU 几乎闲置。",
+        ),
+        alias=_ml(
+            "Generation batch size",
+            "Tamaño de lote al generar",
+            "Tamanho do lote na geração",
+            "Stapelgröße beim Generieren",
+            "生成批次大小",
+        ),
+    )  # type: ignore
     max_new_tokens: schema_field(
         int_field(ge=1),
         placeholder=128,
@@ -548,6 +572,7 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         self.learning_rate = params["learning_rate"]
         self.max_length = params["max_length"]
         self.system_prompt = params["system_prompt"]
+        self.generation_batch_size = params["generation_batch_size"]
         self.max_new_tokens = params["max_new_tokens"]
         self.log_validation_every_n_epochs = params["log_validation_every_n_epochs"]
         self.device = self._resolve_device(params["device"])
@@ -890,9 +915,9 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         padding_side = self.tokenizer.padding_side
         self.tokenizer.padding_side = "left"
         try:
-            for start in range(0, len(prompts), self.batch_size):
+            for start in range(0, len(prompts), self.generation_batch_size):
                 batch = self.tokenizer(
-                    prompts[start : start + self.batch_size],
+                    prompts[start : start + self.generation_batch_size],
                     return_tensors="pt",
                     padding=True,
                     add_special_tokens=False,
