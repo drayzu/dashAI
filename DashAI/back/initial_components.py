@@ -334,6 +334,7 @@ from DashAI.back.models.hugging_face.phi_4_mini_instruct_model import (
     Phi4MiniInstructModel,
 )
 from DashAI.back.models.hugging_face.pixart_sigma_model import PixArtSigma
+from DashAI.back.models.hugging_face.qwen25_lora_model import Qwen25_05BInstructLoRA
 from DashAI.back.models.hugging_face.qwen_model import (
     Qwen25_05BInstruct,
     Qwen25_3BInstruct,
@@ -775,6 +776,7 @@ def get_initial_components():
         Qwen25_15BInstruct,
         Qwen25_3BInstruct,
         Qwen25_7BInstruct,
+        Qwen25_05BInstructLoRA,
         OpusMtRoaEnTransformer,
         RandomForestClassifier,
         RobertaTransformer,
