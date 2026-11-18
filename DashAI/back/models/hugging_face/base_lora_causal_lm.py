@@ -733,22 +733,76 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         -------
         list of dict
             One example per row that fits in ``max_length``, with
-            ``input_ids``, ``attention_mask`` and ``labels``.
+            ``input_ids``, ``attention_mask`` and ``labels``. ``train`` counts
+            the rows left out or cut (see ``count_examples``).
         """
         responses = list(y[y.column_names[0]])
         examples = [
             tokenize_example(self.tokenizer, prompt, response, self.max_length)
             for prompt, response in zip(self.prompts(x), responses, strict=True)
         ]
-        kept = [example for example in examples if example is not None]
-        if len(kept) < len(examples):
+        return [example for example in examples if example is not None]
+
+    def count_examples(self, n_rows: int, examples: List[Dict]) -> Dict[str, int]:
+        """Count what ``max_length`` did to the training rows, and log it.
+
+        Parameters
+        ----------
+        n_rows : int
+            Rows of the training partition.
+        examples : list of dict
+            What ``tokenize_data`` kept of them.
+
+        Returns
+        -------
+        dict
+            ``examples`` (kept), ``examples_left_out`` (the prompt alone was
+            longer than ``max_length``) and ``examples_cut`` (the response was
+            cut short).
+
+        Raises
+        ------
+        ValueError
+            If no example is left to train on.
+        """
+        left_out = n_rows - len(examples)
+        # A whole response ends with the end-of-turn token. A cut one does
+        # not, so the model learns how that answer starts but not where it
+        # ends.
+        cut = sum(
+            example["labels"][-1] != self.tokenizer.eos_token_id for example in examples
+        )
+        if not examples:
+            raise ValueError(
+                "The training partition has no rows to learn from."
+                if n_rows == 0
+                else f"None of the {n_rows} training rows fits in max_length "
+                f"({self.max_length} tokens): each prompt alone is longer. "
+                "Raise max_length or shorten the system prompt."
+            )
+        if left_out:
             logger.warning(
-                "%d examples were left out: their prompt alone is longer than "
-                "max_length (%d tokens). Raise max_length to keep them.",
-                len(examples) - len(kept),
+                "%d of %d training rows were left out: their prompt alone is "
+                "longer than max_length (%d tokens). Raise max_length to keep "
+                "them.",
+                left_out,
+                n_rows,
                 self.max_length,
             )
-        return kept
+        if cut:
+            logger.warning(
+                "%d of %d training rows were cut to max_length (%d tokens): the "
+                "model learns how their response starts but not where it ends. "
+                "Raise max_length to keep them whole.",
+                cut,
+                n_rows,
+                self.max_length,
+            )
+        return {
+            "examples": len(examples),
+            "examples_left_out": left_out,
+            "examples_cut": cut,
+        }
 
     def train(
         self,
@@ -792,7 +846,9 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         from DashAI.back.models.hugging_face.metrics_callback import MetricsCallback
 
         self.tokenizer.padding_side = "right"
-        dataset = Dataset.from_list(self.tokenize_data(x_train, y_train))
+        examples = self.tokenize_data(x_train, y_train)
+        counts = self.count_examples(len(x_train), examples)
+        dataset = Dataset.from_list(examples)
 
         output_root = resolve_temp_checkpoint_dir(self.TEMP_CHECKPOINT_DIR)
         output_root.mkdir(parents=True, exist_ok=True)
@@ -859,7 +915,7 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
 
         self.training_summary = {
             "epochs": self.num_train_epochs,
-            "examples": len(dataset),
+            **counts,
             "seconds": round(time.perf_counter() - start, 1),
             "peak_gpu_memory_mb": (
                 round(torch.cuda.max_memory_allocated() / 2**20)

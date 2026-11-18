@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 from DashAI.back.core.enums.status import RunStatus
 from DashAI.back.dependencies.database.models import Dataset, Metric, Run
+from DashAI.back.job.base_job import JobError
 from DashAI.back.job.dataset_job import DatasetJob
 from DashAI.back.job.model_job import ModelJob
 from DashAI.back.models.supervised_model import SupervisedModel
@@ -39,6 +40,8 @@ HOLDOUT = {
 }
 METRICS = ["Bleu", "Chrf"]
 TRAINED_WITH: dict = {}
+#: One entry per model the run built, so a test can tell it never got there.
+BUILT: list = []
 
 
 class EchoInstructionModel(SupervisedModel):
@@ -47,7 +50,7 @@ class EchoInstructionModel(SupervisedModel):
     COMPATIBLE_COMPONENTS = ["InstructionTuningTask"]
 
     def __init__(self, **kwargs):
-        pass
+        BUILT.append(self)
 
     def train(self, x_train, y_train, x_validation=None, y_validation=None):
         TRAINED_WITH["inputs"] = list(x_train.column_names)
@@ -76,13 +79,17 @@ def fixture_echo_model(client: TestClient):
     registry.unregister_component(EchoInstructionModel)
 
 
-def _instructions_csv(directory: Path) -> Path:
+def _instructions_csv(directory: Path, empty_responses: int = 0) -> Path:
+    """Twenty rows; the first ``empty_responses`` have an empty response cell."""
     path = directory / "instructions.csv"
     pd.DataFrame(
         {
             "instruction": [f"Repeat the number {i}." for i in range(20)],
             "input": [f"The number is {i}." for i in range(20)],
-            "output": [f"Repeat the number {i}." for i in range(20)],
+            "output": [
+                None if i < empty_responses else f"Repeat the number {i}."
+                for i in range(20)
+            ],
         }
     ).to_csv(path, index=False)
     return path
@@ -91,7 +98,20 @@ def _instructions_csv(directory: Path) -> Path:
 @pytest.fixture(scope="module", name="dataset_id")
 def fixture_dataset_id(client: TestClient, tmp_path_factory) -> int:
     path = _instructions_csv(tmp_path_factory.mktemp("instructions"))
-    name = "instruction-tuning-session"
+    return _load_dataset(client, path, "instruction-tuning-session")
+
+
+@pytest.fixture(scope="module", name="dataset_with_empty_responses_id")
+def fixture_dataset_with_empty_responses_id(
+    client: TestClient, tmp_path_factory
+) -> int:
+    path = _instructions_csv(
+        tmp_path_factory.mktemp("empty-responses"), empty_responses=2
+    )
+    return _load_dataset(client, path, "instruction-tuning-empty-responses")
+
+
+def _load_dataset(client: TestClient, path: Path, name: str) -> int:
     session_factory = client.app.container["session_factory"]
     with session_factory() as db:
         entry = Dataset(name=name, file_path="")
@@ -192,25 +212,11 @@ def test_a_session_without_context_is_created(client: TestClient, dataset_id: in
     assert response.status_code == 201, response.text
 
 
-def test_a_run_hands_the_model_the_prompt_columns_and_scores_it(
-    client: TestClient, dataset_id: int, echo_model
-):
-    session = _create_session(
-        client,
-        dataset_id,
-        "instruction-tuning-run",
-        {
-            "instruction": _raw("instruction"),
-            "context": _raw("input"),
-            "response": _raw("output"),
-        },
-    )
-    assert session.status_code == 201, session.text
-
+def _create_run(client: TestClient, session_id: int) -> int:
     response = client.post(
         "/api/v1/run/",
         json={
-            "model_session_id": session.json()["id"],
+            "model_session_id": session_id,
             "model_name": "EchoInstructionModel",
             "name": "echo run",
             "parameters": {},
@@ -226,7 +232,24 @@ def test_a_run_hands_the_model_the_prompt_columns_and_scores_it(
         },
     )
     assert response.status_code == 201, response.text
-    run_id = response.json()["id"]
+    return response.json()["id"]
+
+
+def test_a_run_hands_the_model_the_prompt_columns_and_scores_it(
+    client: TestClient, dataset_id: int, echo_model
+):
+    session = _create_session(
+        client,
+        dataset_id,
+        "instruction-tuning-run",
+        {
+            "instruction": _raw("instruction"),
+            "context": _raw("input"),
+            "response": _raw("output"),
+        },
+    )
+    assert session.status_code == 201, session.text
+    run_id = _create_run(client, session.json()["id"])
 
     TRAINED_WITH.clear()
     ModelJob(run_id=run_id).run()
@@ -251,3 +274,30 @@ def test_a_run_hands_the_model_the_prompt_columns_and_scores_it(
         for split in ("validation", "test")
         for metric in METRICS
     }
+
+
+def test_a_run_with_empty_responses_fails_before_the_model_is_built(
+    client: TestClient, dataset_with_empty_responses_id: int, echo_model
+):
+    session = _create_session(
+        client,
+        dataset_with_empty_responses_id,
+        "instruction-tuning-empty-responses",
+        {
+            "instruction": _raw("instruction"),
+            "context": _raw("input"),
+            "response": _raw("output"),
+        },
+    )
+    assert session.status_code == 201, session.text
+    run_id = _create_run(client, session.json()["id"])
+
+    BUILT.clear()
+    # The job queue shows the user this message, so it carries the count.
+    with pytest.raises(JobError, match=r"2 rows have no response \(column 'output'\)"):
+        ModelJob(run_id=run_id).run()
+
+    assert BUILT == []
+    session_factory = client.app.container["session_factory"]
+    with session_factory() as db:
+        assert db.get(Run, run_id).status == RunStatus.ERROR

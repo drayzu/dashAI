@@ -6,7 +6,10 @@ from DashAI.back.dataloaders.classes.dashai_dataset import (
     transform_dataset_with_schema,
 )
 from DashAI.back.initial_components import get_initial_components
-from DashAI.back.tasks.instruction_tuning_task import InstructionTuningTask
+from DashAI.back.tasks.instruction_tuning_task import (
+    InstructionTuningTask,
+    is_empty_text,
+)
 
 
 def _dataset(**columns):
@@ -127,3 +130,57 @@ def test_a_dataset_without_a_response_is_rejected():
 
     with pytest.raises(ValueError, match="Output cardinality"):
         InstructionTuningTask().prepare_for_task(dataset, ["instruction", "input"], [])
+
+
+# --------------------------------------------------------------------------- #
+# Rows the model cannot learn from
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), "", "   ", "\n\t"])
+def test_a_cell_without_text_is_empty(value):
+    assert is_empty_text(value)
+
+
+@pytest.mark.parametrize("value", ["Paris.", " 0 ", "nan"])
+def test_a_cell_with_text_is_not(value):
+    assert not is_empty_text(value)
+
+
+def test_rows_without_a_response_are_counted_and_refused():
+    dataset = _dataset(
+        instruction=INSTRUCTIONS + ["Say hi."],
+        output=["Printer failure.", None, "  "],
+    )
+
+    with pytest.raises(
+        ValueError, match=r"^2 rows have no response \(column 'output'\)"
+    ):
+        InstructionTuningTask().prepare_for_task(dataset, ["instruction"], ["output"])
+
+
+def test_the_message_names_both_roles_when_both_are_missing():
+    dataset = _dataset(
+        instruction=["", "Translate to Spanish."],
+        input=INPUTS,
+        output=["Printer failure.", ""],
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=r"^1 row has no instruction \(column 'instruction'\) and "
+        r"1 row has no response \(column 'output'\)\.",
+    ):
+        InstructionTuningTask().prepare_for_task(
+            dataset, ["instruction", "input"], ["output"]
+        )
+
+
+def test_an_empty_context_is_accepted():
+    dataset = _dataset(instruction=INSTRUCTIONS, input=[None, ""], output=OUTPUTS)
+
+    prepared = InstructionTuningTask().prepare_for_task(
+        dataset, ["instruction", "input"], ["output"]
+    )
+
+    assert len(prepared) == 2

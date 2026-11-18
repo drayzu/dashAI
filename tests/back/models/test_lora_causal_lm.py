@@ -252,6 +252,59 @@ def test_the_trainer_never_sees_a_prompt_label(tiny_base):
         assert model.tokenizer.decode(learned) == f"{response}<|im_end|>"
 
 
+def _prompt_lengths(model):
+    return [
+        len(model.tokenizer(prompt, add_special_tokens=False)["input_ids"])
+        for prompt in model.prompts(_x())
+    ]
+
+
+def test_the_rows_max_length_leaves_out_or_cuts_are_counted(tiny_base):
+    # One token of room after the shortest prompt: that row keeps a single
+    # token of its response, and any prompt as long as max_length is dropped.
+    lengths = _prompt_lengths(TinyLoraModel(**_params()))
+    max_length = min(lengths) + 1
+    left_out = sum(length >= max_length for length in lengths)
+    assert 0 < left_out < len(ROWS)
+    model = TinyLoraModel(**_params(max_length=max_length))
+
+    counts = model.count_examples(len(ROWS), model.tokenize_data(_x(), _y()))
+
+    assert counts == {
+        "examples": len(ROWS) - left_out,
+        "examples_left_out": left_out,
+        "examples_cut": len(ROWS) - left_out,
+    }
+
+
+def test_whole_examples_are_neither_left_out_nor_cut(tiny_base):
+    model = TinyLoraModel(**_params())
+
+    counts = model.count_examples(len(ROWS), model.tokenize_data(_x(), _y()))
+
+    assert counts == {
+        "examples": len(ROWS),
+        "examples_left_out": 0,
+        "examples_cut": 0,
+    }
+
+
+def test_training_with_no_row_that_fits_says_why(tiny_base):
+    # Even the shortest prompt fills max_length: no response token is left.
+    shortest = min(_prompt_lengths(TinyLoraModel(**_params())))
+    model = TinyLoraModel(**_params(num_train_epochs=1, max_length=shortest))
+
+    with pytest.raises(ValueError, match="None of the 4 training rows fits"):
+        model.train(_x(), _y())
+
+
+def test_an_empty_training_partition_says_so(tiny_base):
+    model = TinyLoraModel(**_params())
+
+    with pytest.raises(ValueError, match="has no rows to learn from"):
+        model.count_examples(0, [])
+
+
 # --------------------------------------------------------------------------- #
 # Training, saving and loading
 # --------------------------------------------------------------------------- #
@@ -284,6 +337,8 @@ def test_training_moves_the_adapter_and_records_the_loss(tiny_base):
     assert _lora_b_norm(model) > 0.0
     assert model.training_summary["epochs"] == 5
     assert model.training_summary["examples"] == len(ROWS)
+    assert model.training_summary["examples_left_out"] == 0
+    assert model.training_summary["examples_cut"] == 0
     assert model.training_summary["loss"]
 
 

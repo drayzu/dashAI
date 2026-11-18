@@ -441,8 +441,11 @@ class SplitterScopeMixin:
             n_labels = task.num_labels(prepared_dataset, output_columns[0])
         except Exception as e:
             log.exception(e)
+            # The task's reason goes with the message: the job queue shows the
+            # user this text, and a dataset the task refuses (e.g. rows with
+            # no response) is only fixed by knowing what is wrong with it.
             raise JobError(
-                f"Can not prepare Dataset {dataset_id} for Task {task_name}",
+                f"Can not prepare Dataset {dataset_id} for Task {task_name}: {e}",
             ) from e
 
         try:

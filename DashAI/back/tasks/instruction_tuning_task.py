@@ -1,15 +1,49 @@
 """DashAI Instruction Tuning Task."""
 
-from typing import Dict, List, Mapping, Sequence
+import math
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Sequence, Union
 
 from DashAI.back.core.utils import MultilingualString
 from DashAI.back.tasks.column_roles import ColumnRole, IOColumns
 from DashAI.back.tasks.supervised_task import SupervisedTask
 from DashAI.back.types.value_types import Text
 
+if TYPE_CHECKING:
+    from datasets import DatasetDict
+
+    from DashAI.back.dataloaders.classes.dashai_dataset import DashAIDataset
+
 INSTRUCTION = "instruction"
 CONTEXT = "context"
 RESPONSE = "response"
+
+
+def is_empty_text(value: Any) -> bool:
+    """Whether a cell holds no text.
+
+    An empty cell of a CSV arrives as None or as a float NaN, depending on how
+    the dataset was read; a cell with only spaces is empty too, since a model
+    reads nothing in it.
+
+    Parameters
+    ----------
+    value : Any
+        A cell of a text column.
+
+    Returns
+    -------
+    bool
+        True for None, NaN and a string of only whitespace.
+    """
+    if value is None:
+        return True
+    if isinstance(value, float) and math.isnan(value):
+        return True
+    return isinstance(value, str) and not value.strip()
+
+
+def _rows(count: int) -> str:
+    return f"{count} row has" if count == 1 else f"{count} rows have"
 
 
 class InstructionTuningTask(SupervisedTask):
@@ -161,3 +195,53 @@ class InstructionTuningTask(SupervisedTask):
             CONTEXT: inputs[1:],
             RESPONSE: list(output_columns or []),
         }
+
+    def prepare_for_task(
+        self,
+        dataset: Union["DatasetDict", "DashAIDataset"],
+        input_columns: List[str],
+        output_columns: List[str] | None = None,
+    ) -> "DashAIDataset":
+        """Validate the columns, then refuse rows the model cannot learn from.
+
+        Every row needs an instruction and a response: without the first there
+        is nothing to answer, without the second nothing to learn. A training
+        run prepares its dataset before it builds the model, so a dataset with
+        such rows fails here, saying how many there are, instead of after the
+        base model was loaded. The context may be empty: the role is optional.
+
+        Parameters
+        ----------
+        dataset : DatasetDict or DashAIDataset
+            The dataset to prepare.
+        input_columns : list of str
+            The instruction column, then the context column when there is one.
+        output_columns : list of str, optional
+            The response column.
+
+        Returns
+        -------
+        DashAIDataset
+            The validated dataset.
+
+        Raises
+        ------
+        ValueError
+            If some rows have an empty instruction or an empty response, or
+            the columns do not fit the roles (see ``BaseTask``).
+        """
+        prepared = super().prepare_for_task(dataset, input_columns, output_columns)
+        roles = self.roles_from_io(input_columns, output_columns or [])
+        problems = []
+        for role in (INSTRUCTION, RESPONSE):
+            for column in roles[role]:
+                empty = sum(is_empty_text(value) for value in prepared[column])
+                if empty:
+                    problems.append(f"{_rows(empty)} no {role} (column '{column}')")
+        if problems:
+            raise ValueError(
+                f"{' and '.join(problems)}. The model cannot learn from a row "
+                "without both: remove or fill those rows in the dataset. An empty "
+                "context is fine."
+            )
+        return prepared
