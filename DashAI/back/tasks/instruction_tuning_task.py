@@ -81,6 +81,9 @@ class InstructionTuningTask(SupervisedTask):
             types=(Text,),
             min=1,
             max=1,
+            # Dolly and Alpaca call it "instruction"; prompt/completion and
+            # question/answer datasets, the other two.
+            suggested_names=("instruction", "prompt", "question"),
         ),
         ColumnRole(
             name=CONTEXT,
@@ -101,6 +104,8 @@ class InstructionTuningTask(SupervisedTask):
             types=(Text,),
             min=0,
             max=1,
+            # Dolly calls it "context"; Alpaca, "input".
+            suggested_names=("context", "input"),
         ),
         ColumnRole(
             name=RESPONSE,
@@ -121,6 +126,8 @@ class InstructionTuningTask(SupervisedTask):
             types=(Text,),
             min=1,
             max=1,
+            # Dolly calls it "response"; Alpaca, "output".
+            suggested_names=("response", "output", "answer", "completion"),
         ),
     )
 

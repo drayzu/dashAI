@@ -40,6 +40,29 @@ def test_the_task_declares_an_instruction_a_context_and_a_response():
     assert roles["response"].required
 
 
+def test_each_role_suggests_the_names_of_dolly_and_alpaca_first():
+    # Dolly brings instruction, context and response; Alpaca brings
+    # instruction, input and output. The wizard reads these to assign them.
+    roles = {
+        role["name"]: role["suggested_names"]
+        for role in InstructionTuningTask.get_metadata()["column_roles"]
+    }
+
+    assert roles["instruction"][0] == "instruction"
+    assert roles["context"][:2] == ["context", "input"]
+    assert roles["response"][:2] == ["response", "output"]
+
+
+def test_no_column_name_is_suggested_for_two_roles():
+    names = [
+        name
+        for role in InstructionTuningTask.column_roles()
+        for name in role.suggested_names
+    ]
+
+    assert len(names) == len(set(names))
+
+
 def test_no_role_is_transformed_by_the_preprocessing():
     metadata = InstructionTuningTask.get_metadata()
 

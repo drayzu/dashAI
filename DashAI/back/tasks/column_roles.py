@@ -93,6 +93,11 @@ class ColumnRole:
     description : MultilingualString, optional
         What the wizard says under the role's selector, when the label alone
         does not tell which columns belong in it.
+    suggested_names : tuple of str
+        Column names the role usually comes under in public datasets, in
+        order of preference, for instance ``("response", "output")``. The
+        wizard gives the role a column so named before falling back to the
+        columns' positions. Matched ignoring case.
     """
 
     name: str
@@ -102,6 +107,7 @@ class ColumnRole:
     max: Union[int, Literal["n"]] = "n"
     transformable: bool = False
     description: Optional[MultilingualString] = None
+    suggested_names: Tuple[str, ...] = ()
 
     @property
     def required(self) -> bool:
@@ -141,8 +147,8 @@ class ColumnRole:
     def to_metadata(self) -> Dict[str, Any]:
         """The role as the frontend reads it, with types as their names.
 
-        ``description`` is only there when the role has one, so a role that
-        never declared it reads as it always did.
+        ``description`` and ``suggested_names`` are only there when the role
+        has them, so a role that never declared them reads as it always did.
         """
         metadata = {
             "name": self.name,
@@ -155,6 +161,8 @@ class ColumnRole:
         }
         if self.description is not None:
             metadata["description"] = self.description
+        if self.suggested_names:
+            metadata["suggested_names"] = list(self.suggested_names)
         return metadata
 
 

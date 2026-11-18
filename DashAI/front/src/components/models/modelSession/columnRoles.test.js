@@ -285,6 +285,98 @@ describe("defaultRoleSelection, by the types the roles declare", () => {
   });
 });
 
+describe("defaultRoleSelection, by the names the roles suggest", () => {
+  // The roles of instruction tuning: three protected text roles, the
+  // context optional, each with the names public datasets use for it.
+  const textRole = (name, min, suggested) => ({
+    name,
+    label: name,
+    types: ["Text"],
+    min,
+    max: 1,
+    required: min > 0,
+    transformable: false,
+    suggested_names: suggested,
+  });
+  const ROLES = [
+    textRole("instruction", 1, ["instruction", "prompt", "question"]),
+    textRole("context", 0, ["context", "input"]),
+    textRole("response", 1, ["response", "output", "answer", "completion"]),
+  ];
+  const text = (...names) =>
+    Object.fromEntries(names.map((name) => [name, { type: "Text" }]));
+
+  test("dolly: each role takes the column named after it", () => {
+    // By position alone, the instruction would take the last text column.
+    const columns = ["instruction", "context", "response", "category"];
+    expect(defaultRoleSelection(ROLES, columns, text(...columns))).toEqual({
+      instruction: ["instruction"],
+      context: ["context"],
+      response: ["response"],
+    });
+  });
+
+  test("alpaca: input is the context and output the response", () => {
+    const columns = ["instruction", "input", "output"];
+    expect(defaultRoleSelection(ROLES, columns, text(...columns))).toEqual({
+      instruction: ["instruction"],
+      context: ["input"],
+      response: ["output"],
+    });
+  });
+
+  test("the names win whatever the order of the columns", () => {
+    const columns = ["output", "instruction", "input"];
+    expect(defaultRoleSelection(ROLES, columns, text(...columns))).toEqual({
+      instruction: ["instruction"],
+      context: ["input"],
+      response: ["output"],
+    });
+  });
+
+  test("names are matched ignoring case and surrounding spaces", () => {
+    expect(defaultRoleSelection(ROLES, ["Instruction", " OUTPUT "])).toEqual({
+      instruction: ["Instruction"],
+      context: [],
+      response: [" OUTPUT "],
+    });
+  });
+
+  test("a dataset without a context leaves the optional role empty", () => {
+    expect(defaultRoleSelection(ROLES, ["prompt", "completion"])).toEqual({
+      instruction: ["prompt"],
+      context: [],
+      response: ["completion"],
+    });
+  });
+
+  test("a role no column is named after takes one by position", () => {
+    // "notes" matches no name, so the context takes it as before.
+    expect(
+      defaultRoleSelection(ROLES, ["question", "notes", "answer"]),
+    ).toEqual({
+      instruction: ["question"],
+      context: ["notes"],
+      response: ["answer"],
+    });
+  });
+
+  test("a column of a type the role does not accept is not taken by its name", () => {
+    // A "response" column of numbers: the response falls back to the last
+    // text column instead.
+    const columns = ["instruction", "response", "reply", "context"];
+    const types = {
+      ...text("instruction", "reply", "context"),
+      response: { type: "Integer" },
+    };
+    expect(defaultRoleSelection(ROLES, columns, types)).toEqual({
+      instruction: ["instruction"],
+      context: ["context"],
+      response: ["reply"],
+    });
+  });
+});
+
 describe("columnsByRole", () => {
   test("each role the task declares with the columns the session gave it, labelled as the task labels it", () => {
     const session = {

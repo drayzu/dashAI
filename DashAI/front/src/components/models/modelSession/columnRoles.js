@@ -43,14 +43,19 @@ export function protectedRolesFirst(roles) {
 /**
  * The selection a column step starts from, over a list of columns.
  *
- * The protected roles take columns from the end, each as many as its
- * minimum (at least one), in the order the task declares them: the last
+ * The protected roles take columns, each as many as its minimum (at least
+ * one), in the order the task declares them. First, the columns named as
+ * the role suggests (`suggested_names`, matched ignoring case), when the
+ * role declares names: a dataset in the alpaca layout brings `instruction`,
+ * `input` and `output`, and the names say which is which better than their
+ * positions do. Then, for what is still missing, from the end: the last
  * columns of a type the role accepts, when the column types are known, and
  * otherwise the last ones left. The first role the preprocessing may
  * transform takes every other column, in order. For a supervised task, the
  * target is the last column of a target type and the rest are features; for
- * clustering, every column is a feature. Only two declarations are crossed:
- * the types each role accepts and the types of the columns.
+ * clustering, every column is a feature. Only three declarations are
+ * crossed: the names and types each role suggests and accepts, and the
+ * types of the columns.
  *
  * @param {Array<object>} roles the shown roles
  * @param {string[]} columns the columns to share out
@@ -65,22 +70,43 @@ export function defaultRoleSelection(roles, columns, columnTypes = {}) {
     const type = columnTypes?.[column]?.type;
     return !type || !role.types || role.types.includes(type);
   };
-  roles
-    .filter((role) => !role.transformable)
-    .forEach((role) => {
-      const count = Math.min(Math.max(role.min || 0, 1), left.length);
-      const taken = [];
-      // From the end: the last columns of a type the role accepts...
-      for (let i = left.length - 1; i >= 0 && taken.length < count; i -= 1) {
-        if (accepts(role, left[i])) taken.unshift(left[i]);
-      }
-      // ...and, when there are not enough of them, the last ones left.
-      for (let i = left.length - 1; i >= 0 && taken.length < count; i -= 1) {
-        if (!taken.includes(left[i])) taken.unshift(left[i]);
-      }
-      selection[role.name] = left.filter((column) => taken.includes(column));
-      taken.forEach((column) => left.splice(left.indexOf(column), 1));
+  const wanted = (role) => Math.max(role.min || 0, 1);
+  const protectedRoles = roles.filter((role) => !role.transformable);
+  // By name, every role before any takes by position: otherwise a role
+  // taking "the last column" could take the one another role is named after.
+  const named = Object.fromEntries(
+    protectedRoles.map((role) => [role.name, []]),
+  );
+  protectedRoles.forEach((role) => {
+    (role.suggested_names || []).forEach((suggested) => {
+      if (named[role.name].length >= wanted(role)) return;
+      const column = left.find(
+        (candidate) =>
+          String(candidate).trim().toLowerCase() === suggested.toLowerCase() &&
+          accepts(role, candidate),
+      );
+      if (column === undefined) return;
+      named[role.name].push(column);
+      left.splice(left.indexOf(column), 1);
     });
+  });
+  protectedRoles.forEach((role) => {
+    const count = Math.min(wanted(role) - named[role.name].length, left.length);
+    const taken = [];
+    // From the end: the last columns of a type the role accepts...
+    for (let i = left.length - 1; i >= 0 && taken.length < count; i -= 1) {
+      if (accepts(role, left[i])) taken.unshift(left[i]);
+    }
+    // ...and, when there are not enough of them, the last ones left.
+    for (let i = left.length - 1; i >= 0 && taken.length < count; i -= 1) {
+      if (!taken.includes(left[i])) taken.unshift(left[i]);
+    }
+    // In the dataset's order, whether found by name or by position.
+    selection[role.name] = columns.filter(
+      (column) => named[role.name].includes(column) || taken.includes(column),
+    );
+    taken.forEach((column) => left.splice(left.indexOf(column), 1));
+  });
   const first = roles.find((role) => role.transformable);
   if (first) {
     selection[first.name] = left;

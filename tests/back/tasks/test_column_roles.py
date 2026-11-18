@@ -319,6 +319,38 @@ def test_a_role_that_declares_no_description_publishes_none(task):
         assert "description" not in role.to_metadata()
 
 
+@pytest.mark.parametrize(
+    "task",
+    [
+        TabularClassificationTask,
+        RegressionTask,
+        TextClassificationTask,
+        ImageClassificationTask,
+        TranslationTask,
+        ClusteringTask,
+        SingleSeriesForecastingTask,
+    ],
+)
+def test_a_role_that_suggests_no_names_publishes_none(task):
+    """Like ``description``: the roles that suggest no column names read as
+    they did before, and the wizard keeps choosing their columns by position."""
+    for role in task.column_roles():
+        assert "suggested_names" not in role.to_metadata()
+
+
+def test_the_suggested_names_reach_the_metadata_in_their_order():
+    role = ColumnRole(
+        name="response",
+        label=MultilingualString(en="Response"),
+        types=(Text,),
+        min=1,
+        max=1,
+        suggested_names=("response", "output"),
+    )
+
+    assert role.to_metadata()["suggested_names"] == ["response", "output"]
+
+
 def test_the_single_series_forecasting_task_declares_its_own_roles():
     # Not the x/y short form: a time index and a series, both protected from
     # the session's preprocessing, and any number of exogenous variables,
