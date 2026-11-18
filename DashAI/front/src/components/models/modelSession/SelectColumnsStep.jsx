@@ -18,6 +18,7 @@ import {
 import usePreprocessingStructure from "./usePreprocessingStructure";
 import {
   defaultRoleSelection,
+  emptyRowsByRole,
   optionsForRole,
   protectedRolesFirst,
   resolveSelection,
@@ -303,6 +304,15 @@ function SelectColumnsStep({
     role.required &&
     (selection[role.name] || []).length === 0;
 
+  // A task that takes no preprocessing has nothing to fill empty rows with,
+  // so the dataset step does not recommend it; this step says instead which
+  // required roles got a column with empty rows. Such a task always picks
+  // from the original columns, the ones the dataset info counts.
+  const emptyRows =
+    taskMetadata?.takes_preprocessing === false
+      ? emptyRowsByRole(roles, selection, datasetInfo.nan)
+      : [];
+
   return (
     <React.Fragment>
       {structureMissing && structureError && (
@@ -386,6 +396,18 @@ function SelectColumnsStep({
           disabled={rawColumnNames.length === 0}
         />
       </Grid>
+
+      {emptyRows.length > 0 && (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          <AlertTitle>{t("models:label.emptyRowsInRoles")}</AlertTitle>
+          {emptyRows.map(({ role, column, count }) => (
+            <div key={column}>
+              - {t("models:label.emptyRowsInColumn", { role, column, count })}
+            </div>
+          ))}
+          <p>{t("models:label.emptyRowsInRolesHelp")}</p>
+        </Alert>
+      )}
     </React.Fragment>
   );
 }

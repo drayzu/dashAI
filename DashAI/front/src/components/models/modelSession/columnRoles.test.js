@@ -1,5 +1,6 @@
 import {
   defaultRoleSelection,
+  emptyRowsByRole,
   optionsForRole,
   rawRefs,
   resolveSelection,
@@ -410,5 +411,39 @@ describe("columnsByRole", () => {
 
   test("nothing without the task's declaration", () => {
     expect(columnsByRole({ column_roles: {} }, undefined)).toEqual([]);
+  });
+});
+
+describe("emptyRowsByRole", () => {
+  const optionalContext = {
+    ...TARGET,
+    name: "context",
+    label: "Context",
+    min: 0,
+    required: false,
+  };
+
+  test("the columns of a required role with empty rows, with the role's label", () => {
+    expect(
+      emptyRowsByRole(
+        [FEATURES, TARGET],
+        { features: ["a"], target: ["c"] },
+        { a: 0, c: 4 },
+      ),
+    ).toEqual([{ role: "Target", column: "c", count: 4 }]);
+  });
+
+  test("an optional role may be empty", () => {
+    expect(
+      emptyRowsByRole(
+        [FEATURES, optionalContext],
+        { features: ["a"], context: ["b"] },
+        { a: 2, b: 9 },
+      ),
+    ).toEqual([]);
+  });
+
+  test("nothing when the dataset counts no empty rows", () => {
+    expect(emptyRowsByRole([TARGET], { target: ["c"] }, undefined)).toEqual([]);
   });
 });

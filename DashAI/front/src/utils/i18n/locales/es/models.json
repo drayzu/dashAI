@@ -341,6 +341,9 @@
     "targetHelp": "Lo que el modelo aprende a predecir. El preprocesamiento nunca lo modifica.",
     "protectedRoleHelp": "El preprocesamiento nunca modifica estas columnas.",
     "candidatesHelp": "Las columnas que el modelo usa para predecir el objetivo, que el preprocesamiento puede usar o transformar. Pueden ser de cualquier tipo, incluso texto. Al final eliges cuáles entran al modelo.",
+    "emptyRowsInRoles": "Algunas filas no tienen valor en las columnas de estos roles:",
+    "emptyRowsInColumn": "{{role}} ({{column}}): {{count}} filas vacías",
+    "emptyRowsInRolesHelp": "El modelo no puede aprender de esas filas, así que el entrenamiento se detiene con un error mientras estén. Quítalas o complétalas en el dataset antes de entrenar.",
     "selectColumnsAfterPreprocessingDescription": "Elige cuáles de las columnas preprocesadas entran al modelo. El objetivo ya quedó definido.",
     "sessionFromDataset": "del dataset {{name}}",
     "noDataset": "Sin dataset"

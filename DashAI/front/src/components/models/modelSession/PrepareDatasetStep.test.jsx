@@ -433,4 +433,36 @@ describe("PrepareDatasetStep offers session preprocessing as the task says", () 
       await screen.findByText(i18n.t("models:label.applyPreprocessing")),
     ).toBeInTheDocument();
   });
+
+  // Each test asks for a task of its own: the metadata is kept per task name.
+  const WITH_NAN = { ...NO_PREDEFINED, nan: { a: 3, b: 0 } };
+
+  it("does not recommend preprocessing missing values to a task that takes none", async () => {
+    withTaskMetadata({ takes_preprocessing: false });
+    mockFormParams = { train: 0.6, validation: 0.2, test: 0.2 };
+    renderStep(WITH_NAN, "NaNNoPreprocessingTask");
+    await screen.findByTestId("form-schema-HoldoutSplitter");
+    await waitFor(() => expect(lastNextEnabled()).toBe(true));
+    await waitFor(() =>
+      expect(getComponents).toHaveBeenCalledWith({
+        model: "NaNNoPreprocessingTask",
+      }),
+    );
+
+    expect(
+      screen.queryByText(i18n.t("experiments:label.missingValuesDetected")),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still warns of them a task that takes preprocessing", async () => {
+    withTaskMetadata({ takes_preprocessing: true });
+    mockFormParams = { train: 0.6, validation: 0.2, test: 0.2 };
+    renderStep(WITH_NAN, "NaNPreprocessingTask");
+
+    expect(
+      await screen.findByText(
+        i18n.t("experiments:label.missingValuesDetected"),
+      ),
+    ).toBeInTheDocument();
+  });
 });

@@ -333,6 +333,9 @@
     "targetHelp": "模型学习预测的内容。预处理永远不会修改它。",
     "protectedRoleHelp": "预处理永远不会修改这些列。",
     "candidatesHelp": "模型用来预测目标的列，预处理可以使用或转换它们。它们可以是任何类型，甚至是文本。最后你将选择哪些列进入模型。",
+    "emptyRowsInRoles": "以下角色的列中有些行没有值：",
+    "emptyRowsInColumn": "{{role}}（{{column}}）：{{count}} 个空行",
+    "emptyRowsInRolesHelp": "模型无法从这些行中学习，因此只要它们存在，训练就会因错误而停止。请在训练前从数据集中删除或补全它们。",
     "selectColumnsAfterPreprocessingDescription": "选择哪些预处理后的列进入模型。目标已经确定。",
     "sessionFromDataset": "来自数据集 {{name}}",
     "noDataset": "无数据集"

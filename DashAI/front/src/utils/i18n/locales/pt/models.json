@@ -341,6 +341,9 @@
     "targetHelp": "O que o modelo aprende a prever. O pré-processamento nunca o modifica.",
     "protectedRoleHelp": "O pré-processamento nunca modifica estas colunas.",
     "candidatesHelp": "As colunas que o modelo usa para prever o alvo, que o pré-processamento pode usar ou transformar. Podem ser de qualquer tipo, até texto. No final você escolhe quais entram no modelo.",
+    "emptyRowsInRoles": "Algumas linhas não têm valor nas colunas destes papéis:",
+    "emptyRowsInColumn": "{{role}} ({{column}}): {{count}} linhas vazias",
+    "emptyRowsInRolesHelp": "O modelo não pode aprender com essas linhas, então o treinamento para com um erro enquanto elas existirem. Remova-as ou preencha-as no conjunto de dados antes de treinar.",
     "selectColumnsAfterPreprocessingDescription": "Escolha quais das colunas pré-processadas entram no modelo. O alvo já foi definido.",
     "sessionFromDataset": "do conjunto de dados {{name}}",
     "noDataset": "Sem conjunto de dados"

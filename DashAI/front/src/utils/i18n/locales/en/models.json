@@ -335,6 +335,9 @@
     "targetHelp": "What the model learns to predict. Preprocessing never changes it.",
     "protectedRoleHelp": "Preprocessing never changes these columns.",
     "candidatesHelp": "The columns the model uses to predict the target, which preprocessing can use or transform. They can be of any type, even text. At the end you choose which go into the model.",
+    "emptyRowsInRoles": "Some rows have no value in the columns of these roles:",
+    "emptyRowsInColumn": "{{role}} ({{column}}): {{count}} empty rows",
+    "emptyRowsInRolesHelp": "The model cannot learn from those rows, so training stops with an error while they remain. Remove or fill them in the dataset before training.",
     "selectColumnsAfterPreprocessingDescription": "Choose which of the preprocessed columns go into the model. The target is already set.",
     "sessionFromDataset": "from {{name}} dataset",
     "noDataset": "No dataset"

@@ -335,6 +335,9 @@
     "targetHelp": "Was das Modell vorherzusagen lernt. Die Vorverarbeitung verändert sie nie.",
     "protectedRoleHelp": "Die Vorverarbeitung verändert diese Spalten nie.",
     "candidatesHelp": "Die Spalten, mit denen das Modell die Zielgröße vorhersagt und die die Vorverarbeitung verwenden oder transformieren kann. Sie können jeden Typ haben, sogar Text. Am Ende wählen Sie, welche in das Modell eingehen.",
+    "emptyRowsInRoles": "Einige Zeilen haben keinen Wert in den Spalten dieser Rollen:",
+    "emptyRowsInColumn": "{{role}} ({{column}}): {{count}} leere Zeilen",
+    "emptyRowsInRolesHelp": "Das Modell kann aus diesen Zeilen nicht lernen, daher bricht das Training mit einem Fehler ab, solange sie vorhanden sind. Entfernen oder füllen Sie sie im Datensatz vor dem Training.",
     "selectColumnsAfterPreprocessingDescription": "Wählen Sie, welche der vorverarbeiteten Spalten in das Modell eingehen. Die Zielgröße ist bereits festgelegt.",
     "sessionFromDataset": "aus Datensatz {{name}}",
     "noDataset": "Kein Datensatz"

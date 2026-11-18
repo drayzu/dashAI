@@ -1,6 +1,7 @@
 import React from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
+import i18n from "../../../utils/i18n";
 import { getComponents } from "../../../api/component";
 import {
   getPreprocessingStructure,
@@ -307,5 +308,118 @@ describe("BaseColumnsStep", () => {
     );
 
     await waitFor(() => expect(setNextEnabled).toHaveBeenLastCalledWith(true));
+  });
+});
+
+// As the instruction tuning task declares its roles: two required ones and an
+// optional context, and no preprocessing.
+const INSTRUCTIONS = {
+  column_roles: [
+    role("instruction", "Instruction", { ...PROTECTED, types: ["Text"] }),
+    role("context", "Context", {
+      min: 0,
+      max: 1,
+      required: false,
+      transformable: false,
+      types: ["Text"],
+    }),
+    role("response", "Response", { ...PROTECTED, types: ["Text"] }),
+  ],
+  io_roles: { inputs: ["instruction", "context"], outputs: ["response"] },
+  takes_preprocessing: false,
+};
+const INSTRUCTION_COLUMNS = ["instruction", "context", "response"];
+const BY_NAME = {
+  instruction: ["instruction"],
+  context: ["context"],
+  response: ["response"],
+};
+
+// A task that takes no preprocessing skips BaseColumnsStep: its roles get
+// their columns in SelectColumnsStep, which is where it warns.
+describe("SelectColumnsStep warns of empty rows in a required role", () => {
+  beforeEach(() => {
+    getComponents.mockResolvedValue([]);
+    validateColumns.mockResolvedValue({ dataset_status: "valid" });
+  });
+
+  const renderWithNaN = (taskMetadata, columns, selection, nan) => {
+    const setNextEnabled = jest.fn();
+    const asRefs = Object.fromEntries(
+      Object.entries(selection).map(([name, picked]) => [
+        name,
+        picked.map((column) => ({ kind: "raw", name: column })),
+      ]),
+    );
+    renderWithProviders(
+      <SelectColumnsStep
+        newExp={{ task_name: "SomeTask", column_roles: asRefs }}
+        setNewExp={jest.fn()}
+        setNextEnabled={setNextEnabled}
+        dataset={{ id: 1 }}
+        datasetInfo={{ column_names: columns, nan }}
+        datasetTypes={{}}
+        taskMetadata={taskMetadata}
+      />,
+    );
+    return setNextEnabled;
+  };
+  const warning = () =>
+    screen.queryByText(i18n.t("models:label.emptyRowsInRoles"));
+  const line = (role, column, count) =>
+    screen.queryByText(
+      i18n.t("models:label.emptyRowsInColumn", { role, column, count }),
+      { exact: false },
+    );
+
+  it("names the role, its column and how many rows are empty", async () => {
+    const setNextEnabled = renderWithNaN(
+      INSTRUCTIONS,
+      INSTRUCTION_COLUMNS,
+      BY_NAME,
+      { instruction: 0, context: 0, response: 2 },
+    );
+
+    await waitFor(() => expect(setNextEnabled).toHaveBeenLastCalledWith(true));
+    expect(warning()).toBeInTheDocument();
+    expect(line("Response", "response", 2)).toBeInTheDocument();
+    expect(line("Instruction", "instruction", 0)).not.toBeInTheDocument();
+  });
+
+  it("says nothing of an empty optional context", async () => {
+    const setNextEnabled = renderWithNaN(
+      INSTRUCTIONS,
+      INSTRUCTION_COLUMNS,
+      BY_NAME,
+      { instruction: 0, context: 421, response: 0 },
+    );
+
+    await waitFor(() => expect(setNextEnabled).toHaveBeenLastCalledWith(true));
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it("follows the column the user picks for the role", async () => {
+    const setNextEnabled = renderWithNaN(
+      INSTRUCTIONS,
+      INSTRUCTION_COLUMNS,
+      // The context column, with its empty rows, given as the instruction.
+      { instruction: ["context"], response: ["response"] },
+      { instruction: 0, context: 421, response: 0 },
+    );
+
+    await waitFor(() => expect(setNextEnabled).toHaveBeenLastCalledWith(true));
+    expect(line("Instruction", "context", 421)).toBeInTheDocument();
+  });
+
+  it("leaves a task that takes preprocessing as it was", async () => {
+    const setNextEnabled = renderWithNaN(
+      SUPERVISED,
+      COLUMNS,
+      { features: ["a", "b"], target: ["c"] },
+      { a: 3, b: 0, c: 4 },
+    );
+
+    await waitFor(() => expect(setNextEnabled).toHaveBeenLastCalledWith(true));
+    expect(warning()).not.toBeInTheDocument();
   });
 });

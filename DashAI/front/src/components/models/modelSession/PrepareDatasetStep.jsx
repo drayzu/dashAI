@@ -91,6 +91,11 @@ function PrepareDatasetStep({
     Boolean(strategyKind) &&
     strategyKind !== STRATEGY_KINDS.FULL &&
     taskMetadata?.takes_preprocessing !== false;
+  // The missing values warning recommends preprocessing them, which a task
+  // that takes none cannot do; it warns per role in the columns step instead.
+  // Waiting for the metadata keeps it from flashing before it is known.
+  const warnsMissingValues =
+    Boolean(taskMetadata) && taskMetadata.takes_preprocessing !== false;
 
   useEffect(() => {
     if (
@@ -220,7 +225,7 @@ function PrepareDatasetStep({
 
   return (
     <React.Fragment>
-      {!infoLoading && datasetInfo.nan ? (
+      {!infoLoading && warnsMissingValues && datasetInfo.nan ? (
         Object.values(datasetInfo.nan).some((v) => v > 0) ? (
           <Alert
             severity="warning"

@@ -200,6 +200,30 @@ export function resolveSelection(roles, selection) {
 }
 
 /**
+ * The columns of the required roles that have empty rows (NaN), so a task
+ * that cannot preprocess them can say which roles they would break.
+ *
+ * An optional role is left out: its column may be empty on purpose (e.g. an
+ * instruction without context).
+ *
+ * @param {Array<object>} roles the shown roles
+ * @param {Object<string, string[]>} selection role name to its columns
+ * @param {Object<string, number>} nan column name to its count of empty rows,
+ *   as the dataset info gives it
+ * @returns {{role: string, column: string, count: number}[]} in the order of
+ *   the roles, with the role's label
+ */
+export function emptyRowsByRole(roles, selection, nan = {}) {
+  return roles
+    .filter((role) => role.required)
+    .flatMap((role) =>
+      (selection[role.name] || [])
+        .filter((column) => nan[column] > 0)
+        .map((column) => ({ role: role.label, column, count: nan[column] })),
+    );
+}
+
+/**
  * A selection of option keys turned into the column refs the API takes.
  * Roles given nothing are left out.
  *
