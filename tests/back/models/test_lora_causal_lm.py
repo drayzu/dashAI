@@ -9,6 +9,7 @@ loading it gives back the same answers.
 """
 
 import json
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +24,7 @@ from DashAI.back.models.hugging_face.base_lora_causal_lm import (
     LoraCausalLMSchema,
     build_messages,
     build_prompt,
+    downloaded_revision,
     tokenize_example,
 )
 from DashAI.back.models.hugging_face.qwen25_lora_model import Qwen25_05BInstructLoRA
@@ -424,6 +426,157 @@ def test_an_adapter_of_another_base_model_is_refused(tiny_base, tmp_path):
 def test_qlora_on_cpu_is_refused(tiny_base):
     with pytest.raises(ValueError, match="needs an NVIDIA GPU"):
         TinyLoraModel(**_params(method="QLoRA", device="CPU"))
+
+
+# --------------------------------------------------------------------------- #
+# Seed and base model revision
+# --------------------------------------------------------------------------- #
+
+
+def _adapter(model, matrix):
+    return [
+        parameter.detach().clone()
+        for name, parameter in model.model.named_parameters()
+        if matrix in name
+    ]
+
+
+def _same(first, second) -> bool:
+    return all(torch.equal(a, b) for a, b in zip(first, second, strict=True))
+
+
+def test_the_seed_sets_the_adapters_starting_values(tiny_base):
+    first = _adapter(TinyLoraModel(**_params(seed=7)), "lora_A")
+    again = _adapter(TinyLoraModel(**_params(seed=7)), "lora_A")
+    other = _adapter(TinyLoraModel(**_params(seed=8)), "lora_A")
+
+    assert _same(first, again)
+    assert not _same(first, other)
+
+
+def test_the_same_seed_trains_the_same_adapter(tiny_base):
+    def trained(seed):
+        model = TinyLoraModel(
+            **_params(
+                seed=seed,
+                num_train_epochs=2,
+                gradient_accumulation_steps=1,
+                learning_rate=1e-2,
+            )
+        )
+        return _adapter(model.train(_x(), _y()), "lora_B")
+
+    assert _same(trained(3), trained(3))
+
+
+#: The model's logger: caplog has to raise its level, which the app keeps
+#: above WARNING.
+LOGGER = "DashAI.back.models.hugging_face.base_lora_causal_lm"
+
+
+def _write_download_metadata(folder: Path, commits: dict) -> None:
+    """Leave what snapshot_download leaves: one metadata file per file."""
+    metadata = folder / ".cache" / "huggingface" / "download"
+    metadata.mkdir(parents=True, exist_ok=True)
+    for name, commit in commits.items():
+        (metadata / f"{name}.metadata").write_text(
+            f"{commit}\nsome-etag\n1794369138.26\n", encoding="utf-8"
+        )
+
+
+def test_the_revision_is_read_from_the_download_metadata(tmp_path):
+    _write_download_metadata(
+        tmp_path, {"config.json": "7ae5576", "model.safetensors": "7ae5576"}
+    )
+
+    assert downloaded_revision(tmp_path) == "7ae5576"
+
+
+def test_a_folder_downloaded_again_in_part_shows_both_revisions(tmp_path):
+    _write_download_metadata(
+        tmp_path, {"config.json": "bbb2", "model.safetensors": "aaa1"}
+    )
+
+    assert downloaded_revision(tmp_path) == "aaa1,bbb2"
+
+
+def test_a_folder_without_metadata_has_no_revision(tmp_path):
+    assert downloaded_revision(tmp_path) is None
+    assert downloaded_revision(tmp_path / "missing") is None
+
+
+@pytest.fixture(name="revision")
+def fixture_revision(monkeypatch):
+    """Set the revision the download folder holds, as the test needs it."""
+
+    def set_revision(value):
+        monkeypatch.setattr(
+            TinyLoraModel, "_downloaded_base_revision", lambda self: value
+        )
+
+    return set_revision
+
+
+def _saved_run(folder: Path) -> Path:
+    TinyLoraModel(**_params(num_train_epochs=0)).train(_x(), _y()).save(folder)
+    return folder
+
+
+def test_a_run_records_its_seed_and_the_revision_it_was_trained_on(
+    tiny_base, tmp_path, revision
+):
+    revision("rev-1")
+
+    run = _saved_run(tmp_path / "run")
+
+    info = json.loads((run / TinyLoraModel.INFO_FILE).read_text())
+    assert info["base_model_revision"] == "rev-1"
+    assert info["params"]["seed"] == 42
+
+
+def test_loading_on_another_revision_warns(tiny_base, tmp_path, revision, caplog):
+    revision("rev-1")
+    run = _saved_run(tmp_path / "run")
+    revision("rev-2")
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        loaded = TinyLoraModel.load(run)
+
+    assert "trained on revision rev-1" in caplog.text
+    assert "the downloaded one is revision rev-2" in caplog.text
+    assert loaded.base_model_revision == "rev-1"
+
+
+def test_loading_on_the_same_revision_says_nothing(
+    tiny_base, tmp_path, revision, caplog
+):
+    revision("rev-1")
+    run = _saved_run(tmp_path / "run")
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        TinyLoraModel.load(run)
+
+    assert "revision" not in caplog.text
+
+
+def test_a_run_saved_without_seed_or_revision_still_loads(
+    tiny_base, tmp_path, revision, caplog
+):
+    """As the runs trained before both were recorded."""
+    revision("rev-2")
+    run = _saved_run(tmp_path / "run")
+    info_file = run / TinyLoraModel.INFO_FILE
+    info = json.loads(info_file.read_text())
+    del info["base_model_revision"]
+    del info["params"]["seed"]
+    info_file.write_text(json.dumps(info))
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        loaded = TinyLoraModel.load(run)
+
+    assert loaded.base_model_revision is None
+    assert loaded.seed == 42
+    assert "revision" not in caplog.text
 
 
 # --------------------------------------------------------------------------- #

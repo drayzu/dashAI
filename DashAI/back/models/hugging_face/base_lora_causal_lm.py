@@ -160,6 +160,38 @@ def tokenize_example(
     }
 
 
+def downloaded_revision(folder: Union[str, Path]) -> Optional[str]:
+    """The commit of a Hugging Face repo downloaded into a folder.
+
+    ``snapshot_download``, which DashAI uses to download models, writes a
+    metadata file per downloaded file under ``.cache/huggingface/download``;
+    its first line is the commit the file came from.
+
+    Parameters
+    ----------
+    folder : str or Path
+        The folder the repo was downloaded into.
+
+    Returns
+    -------
+    str or None
+        The commit. Several, comma separated, if part of the folder was
+        downloaded again from a later commit. None when the folder holds no
+        such metadata (it was not downloaded that way, or does not exist).
+    """
+    commits = set()
+    for path in (Path(folder) / ".cache" / "huggingface" / "download").rglob(
+        "*.metadata"
+    ):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        if lines and lines[0].strip():
+            commits.add(lines[0].strip())
+    return ",".join(sorted(commits)) or None
+
+
 def _rows(x: "DashAIDataset") -> List[tuple]:
     """Read the instruction and the context of every row.
 
@@ -515,6 +547,31 @@ class LoraCausalLMSchema(BaseSchema):
             "每 N 轮记录验证",
         ),
     )  # type: ignore
+    seed: schema_field(
+        int_field(ge=0),
+        placeholder=42,
+        description=_ml(
+            "Seed of the random choices: the adapter's starting values, the "
+            "order of the examples and the dropout. The same seed and "
+            "parameters give the same adapter; another seed shows how much "
+            "the result depends on chance.",
+            "Semilla de lo aleatorio: los valores iniciales del adaptador, el "
+            "orden de los ejemplos y el dropout. Con la misma semilla y los "
+            "mismos parámetros se obtiene el mismo adaptador; otra semilla "
+            "muestra cuánto depende el resultado del azar.",
+            "Semente do que é aleatório: os valores iniciais do adaptador, a "
+            "ordem dos exemplos e o dropout. Com a mesma semente e os mesmos "
+            "parâmetros obtém-se o mesmo adaptador; outra semente mostra o "
+            "quanto o resultado depende do acaso.",
+            "Startwert des Zufalls: die Anfangswerte des Adapters, die "
+            "Reihenfolge der Beispiele und das Dropout. Gleicher Startwert und "
+            "gleiche Parameter ergeben denselben Adapter; ein anderer zeigt, "
+            "wie sehr das Ergebnis vom Zufall abhängt.",
+            "随机选择的种子：适配器的初始值、样本顺序和 dropout。相同的种子和参数"
+            "得到相同的适配器；换一个种子可以看出结果在多大程度上取决于随机性。",
+        ),
+        alias=_ml("Seed", "Semilla", "Semente", "Startwert", "随机种子"),
+    )  # type: ignore
 
 
 class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
@@ -525,8 +582,9 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
 
     The base model is downloaded once into the component's folder, like any
     other downloadable model. A trained run saves only the adapter (a few MB),
-    the tokenizer and the parameters; loading it reads the base model from
-    the download folder again and puts the adapter on top.
+    the tokenizer, the parameters and the commit of the base model; loading
+    it reads the base model from the download folder again and puts the
+    adapter on top.
 
     Precision: the trainable path uses bfloat16 on GPUs that compute in it
     natively (Ampere and newer) and float32 everywhere else. float16 is not
@@ -557,9 +615,12 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             matrix is zero, so before training it leaves the base model's
             answers unchanged.
         **kwargs
-            The schema's parameters.
+            The schema's parameters. One left out takes its default.
         """
-        params = self.validate_and_transform(kwargs)
+        # A run saved or created before a parameter existed does not have it.
+        # Its default is what the code did then (the seed, for instance, was
+        # fixed at 42), so such a run still loads and trains the same way.
+        params = self.validate_and_transform({**self.defaults(), **kwargs})
         if not self.MODEL_NAME:
             raise ValueError(
                 f"{self.__class__.__name__} must define a non-empty MODEL_NAME."
@@ -575,6 +636,7 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         self.generation_batch_size = params["generation_batch_size"]
         self.max_new_tokens = params["max_new_tokens"]
         self.log_validation_every_n_epochs = params["log_validation_every_n_epochs"]
+        self.seed = params["seed"]
         self.device = self._resolve_device(params["device"])
 
         from transformers import AutoTokenizer
@@ -588,9 +650,43 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
         self.model = self._load_model(adapter_dir, params)
+        #: Commit of the base model the adapter sits on, as downloaded; None
+        #: when unknown. ``load`` replaces it with the one the run was
+        #: trained on.
+        self.base_model_revision = self._downloaded_base_revision()
         self.fitted = adapter_dir is not None
         #: Filled by ``train``: loss per logging step, time and peak memory.
         self.training_summary: Dict = {}
+
+    @classmethod
+    def defaults(cls) -> Dict:
+        """The default of every parameter, as the form shows it.
+
+        Returns
+        -------
+        dict
+            Parameter name to its placeholder in the schema.
+        """
+        return {
+            name: field.json_schema_extra["placeholder"]
+            for name, field in cls.SCHEMA.model_fields.items()
+        }
+
+    def _downloaded_base_revision(self) -> Optional[str]:
+        """The commit of the base model in the download folder.
+
+        Returns
+        -------
+        str or None
+            None when it cannot be told, for instance when the base model
+            was read from the Hub rather than from the download folder.
+        """
+        try:
+            return downloaded_revision(self._repo_dir(self.MODEL_NAME))
+        except Exception:
+            # Same as _pretrained_source: the folder may not be resolvable
+            # outside a running DashAI. An unknown revision is not an error.
+            return None
 
     def _resolve_device(self, device: str) -> str:
         """Decide where the model runs.
@@ -655,7 +751,7 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             The base model, frozen, with the adapter on top.
         """
         from peft import LoraConfig, PeftModel, get_peft_model
-        from transformers import AutoModelForCausalLM
+        from transformers import AutoModelForCausalLM, set_seed
 
         load_kwargs = {"dtype": self._dtype()}
         if self.method == QLORA:
@@ -697,6 +793,10 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             target_modules="all-linear",
             task_type="CAUSAL_LM",
         )
+        # The adapter's first matrix starts at random values. The Trainer
+        # seeds itself only once it is created, after this, so without this
+        # line the same parameters would start from a different adapter.
+        set_seed(params["seed"])
         return get_peft_model(base, config)
 
     def prompts(self, x: "DashAIDataset") -> List[str]:
@@ -891,7 +991,8 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             use_cpu=self.device == "CPU",
             # The examples carry only the columns the model reads.
             remove_unused_columns=False,
-            seed=42,
+            # The order of the examples and the dropout.
+            seed=self.seed,
         )
         trainer = Trainer(
             model=self.model,
@@ -1018,6 +1119,9 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         self.tokenizer.save_pretrained(save_dir)
         info = {
             "base_model": self.MODEL_NAME,
+            # The adapter only fits the exact weights it was trained on: if
+            # the repo publishes new ones, its answers change.
+            "base_model_revision": self.base_model_revision,
             "params": self.params,
             "fitted": self.fitted,
             "training": self.training_summary,
@@ -1029,6 +1133,11 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
     @classmethod
     def load(cls, filename: Union[str, Path]):
         """Restore a saved run: the base model plus the saved adapter.
+
+        When the downloaded base model is not the revision the adapter was
+        trained on, it still loads, with a warning in the log: the answers
+        may differ from the ones the run was scored with. A run saved before
+        revisions were recorded loads with an unknown one (None).
 
         Parameters
         ----------
@@ -1052,6 +1161,19 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
                 f"not on {cls.MODEL_NAME}."
             )
         model = cls(adapter_dir=str(filename), **info["params"])
+        trained_on = info.get("base_model_revision")
+        downloaded = model.base_model_revision
+        if trained_on and downloaded and trained_on != downloaded:
+            logger.warning(
+                "The adapter in %s was trained on revision %s of %s, but the "
+                "downloaded one is revision %s. Its answers may differ from "
+                "the ones the run was scored with.",
+                filename,
+                trained_on,
+                cls.MODEL_NAME,
+                downloaded,
+            )
+        model.base_model_revision = trained_on
         model.fitted = info["fitted"]
         model.training_summary = info.get("training", {})
         return model
