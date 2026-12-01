@@ -528,10 +528,17 @@ export function LiveMetricsChart({ run, modelSessionDetail = null }) {
           >
             {panels.map((panel) => {
               let containerEl = null;
+              // Con un solo punto (métricas que se calculan al final), Plotly
+              // inventa ejes de -0,5 a 1: se acotan alrededor del valor y se
+              // muestra el número junto al punto.
+              const single = panel.x.length === 1;
+              const singleY = single ? Number(panel.y[0]) || 0 : 0;
               const plotData = [
                 {
                   type: "scatter",
-                  mode: panel.x.length > 1 ? "lines" : "markers",
+                  mode: single ? "markers+text" : "lines",
+                  text: single ? [singleY.toFixed(4)] : undefined,
+                  textposition: "top center",
                   x: panel.x,
                   y: panel.y,
                   line: {
@@ -540,7 +547,7 @@ export function LiveMetricsChart({ run, modelSessionDetail = null }) {
                     shape: "spline",
                     smoothing: 0.7,
                   },
-                  marker: { color: panel.color },
+                  marker: { color: panel.color, size: single ? 11 : 6 },
                   hovertemplate: "%{x}: %{y:.4f}<extra></extra>",
                 },
               ];
@@ -558,6 +565,12 @@ export function LiveMetricsChart({ run, modelSessionDetail = null }) {
                 },
                 xaxis: {
                   title: { text: levelLabel, standoff: 10 },
+                  ...(single
+                    ? {
+                        range: [Number(panel.x[0]) - 1, Number(panel.x[0]) + 1],
+                        dtick: 1,
+                      }
+                    : {}),
                   gridcolor: theme.palette.divider,
                   zerolinecolor: theme.palette.divider,
                   tickfont: {
@@ -566,6 +579,9 @@ export function LiveMetricsChart({ run, modelSessionDetail = null }) {
                   },
                 },
                 yaxis: {
+                  ...(single
+                    ? { range: [0, singleY > 0 ? singleY * 1.6 : 1] }
+                    : {}),
                   gridcolor: theme.palette.divider,
                   tickfont: {
                     color: theme.palette.text.primary,

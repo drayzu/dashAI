@@ -39,7 +39,10 @@ function ModelConfigurationContent({ run, model }) {
           <ParamInfoList
             rows={Object.entries(run.parameters).map(([key, value]) => [
               getParamLabel(key),
-              value,
+              // Un parámetro opcional sin valor se veía como "null".
+              value === null || value === undefined || value === ""
+                ? "—"
+                : value,
             ])}
           />
         </Box>
