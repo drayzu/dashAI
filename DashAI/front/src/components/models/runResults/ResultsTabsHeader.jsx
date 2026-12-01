@@ -59,6 +59,7 @@ export default function ResultsTabsHeader({
   explainerCount,
   predictionCount,
   supportsPredictions = true,
+  supportsExplainers = true,
   reportCount = 0,
   run,
 }) {
@@ -224,20 +225,27 @@ export default function ResultsTabsHeader({
           onChange={(e, newValue) => onTabChange(newValue)}
           aria-label="Result operations tabs"
         >
-          <Tab
-            value={1}
-            label={
-              <Tooltip title={explainabilityTooltip}>
-                <Box sx={{ ...tabLabelRowSx, pointerEvents: "auto" }}>
-                  <span>{t("models:label.explainability")}</span>
-                  {isFinished && (
-                    <Chip label={explainerCount} size="small" color="primary" />
-                  )}
-                </Box>
-              </Tooltip>
-            }
-            disabled={!isFinished || !hasDataToExplain}
-          />
+          {/* Only when some explainer fits the run's task or model. */}
+          {supportsExplainers && (
+            <Tab
+              value={1}
+              label={
+                <Tooltip title={explainabilityTooltip}>
+                  <Box sx={{ ...tabLabelRowSx, pointerEvents: "auto" }}>
+                    <span>{t("models:label.explainability")}</span>
+                    {isFinished && (
+                      <Chip
+                        label={explainerCount}
+                        size="small"
+                        color="primary"
+                      />
+                    )}
+                  </Box>
+                </Tooltip>
+              }
+              disabled={!isFinished || !hasDataToExplain}
+            />
+          )}
           {supportsPredictions && (
             <Tab
               value={2}
@@ -290,5 +298,6 @@ ResultsTabsHeader.propTypes = {
   explainerCount: PropTypes.number,
   predictionCount: PropTypes.number,
   supportsPredictions: PropTypes.bool,
+  supportsExplainers: PropTypes.bool,
   reportCount: PropTypes.number,
 };

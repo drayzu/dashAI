@@ -20,6 +20,7 @@ import ReportResultsTab from "./runResults/ReportResultsTab";
 import FoldMetricsChart from "./FoldMetricsChart";
 import OuterFoldMetricsTable from "./OuterFoldMetricsTable";
 import { getReports } from "../../api/report";
+import { getComponents } from "../../api/component";
 import { useStrategyKind } from "../../hooks/useStrategyKind";
 import { STRATEGY_KINDS } from "../../utils/splitsPayload";
 
@@ -73,6 +74,38 @@ export default function RunResults({
   // offers neither tab.
   const supportsPredictions =
     useStrategyKind(session?.evaluation_strategy) !== STRATEGY_KINDS.FULL;
+
+  // Explainability is offered only when some explainer declares itself
+  // compatible with the session's task or the run's model, the same query the
+  // explainers sidebar makes. The explainers DashAI ships read tabular
+  // features, so a task such as instruction tuning has none to offer.
+  const [supportsExplainers, setSupportsExplainers] = useState(true);
+  useEffect(() => {
+    const related = [session?.task_name, run?.model_name].filter(Boolean);
+    if (related.length === 0) return undefined;
+    let cancelled = false;
+    Promise.all(
+      related.map((name) =>
+        getComponents({
+          selectTypes: ["GlobalExplainer", "LocalExplainer"],
+          relatedComponent: name,
+        }),
+      ),
+    )
+      .then((lists) => {
+        if (!cancelled) setSupportsExplainers(lists.some((l) => l.length > 0));
+      })
+      .catch(() => {
+        // On error keep the tab: hiding a working feature is worse.
+        if (!cancelled) setSupportsExplainers(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.task_name, run?.model_name]);
+  // A run that already has explainers keeps the tab, whatever the query says.
+  const showsExplainers =
+    supportsExplainers || globalExplainers.length + localExplainers.length > 0;
 
   const [internalVisible, setInternalVisible] = useState(() => {
     if (run.status === 0) return false;
@@ -150,7 +183,8 @@ export default function RunResults({
   useEffect(() => {
     if ((activeTab === 2 || activeTab === REPORTS_TAB) && !supportsPredictions)
       setActiveTab(0);
-  }, [activeTab, supportsPredictions]);
+    if (activeTab === 1 && !showsExplainers) setActiveTab(0);
+  }, [activeTab, supportsPredictions, showsExplainers]);
 
   useEffect(() => {
     if (!isDetailView || !setRunDetailTab) return;
@@ -167,6 +201,7 @@ export default function RunResults({
       explainerCount={globalExplainers.length + localExplainers.length}
       predictionCount={predictions.length}
       supportsPredictions={supportsPredictions}
+      supportsExplainers={showsExplainers}
       reportCount={reportCount}
       run={run}
     />
