@@ -28,6 +28,7 @@ from DashAI.back.models.hugging_face.base_lora_causal_lm import (
     tokenize_example,
 )
 from DashAI.back.models.hugging_face.qwen25_lora_model import Qwen25_05BInstructLoRA
+from DashAI.back.models.hugging_face.training_engines import TrainingProgress
 
 pytest.importorskip("peft")
 
@@ -577,6 +578,57 @@ def test_a_run_saved_without_seed_or_revision_still_loads(
     assert loaded.base_model_revision is None
     assert loaded.seed == 42
     assert "revision" not in caplog.text
+
+
+# --------------------------------------------------------------------------- #
+# The Transformers engine reports its progress
+# --------------------------------------------------------------------------- #
+
+
+class Recorder(TrainingProgress):
+    """Writes down what the engine reports; stops when told to."""
+
+    def __init__(self, stop=False):
+        self.steps, self.epochs, self.stop, self.asked = [], [], stop, 0
+
+    def on_step(self, step, loss):
+        self.steps.append(step)
+
+    def on_epoch(self, epoch):
+        self.epochs.append(epoch)
+
+    def should_stop(self):
+        self.asked += 1
+        return self.stop
+
+
+def _train_with(recorder, tmp_path, epochs):
+    model = TinyLoraModel(**_params(gradient_accumulation_steps=1))
+    params = {**model.params, "num_train_epochs": epochs}
+    return model.engine.train(
+        model.tokenize_data(_x(), _y()), params, tmp_path, recorder
+    )
+
+
+def test_the_engine_reports_every_epoch_once_and_the_logged_losses(tmp_path):
+    # 5 epochs of 2 batches: 10 updates, and the Trainer logs every 5.
+    recorder = Recorder()
+
+    summary = _train_with(recorder, tmp_path, epochs=5)
+
+    assert recorder.epochs == [1, 2, 3, 4, 5]
+    assert recorder.steps == [5, 10]
+    assert [entry["step"] for entry in summary["loss"]] == [5, 10]
+
+
+def test_the_engine_stops_after_the_update_in_which_it_was_asked(tmp_path):
+    recorder = Recorder(stop=True)
+
+    _train_with(recorder, tmp_path, epochs=5)
+
+    # Asked once, after the first update, and nothing else was trained.
+    assert recorder.asked == 1
+    assert recorder.epochs == []
 
 
 # --------------------------------------------------------------------------- #

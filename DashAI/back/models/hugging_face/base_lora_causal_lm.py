@@ -1,10 +1,16 @@
 """Shared base for language models fine-tuned with LoRA or QLoRA adapters.
 
 The training follows the same steps as the Opus-MT translation models
-(``base_opus_mt_transformer.py``): tokenize, train with a Hugging Face
-``Trainer``, generate in ``predict``. What changes is that the model is a
-causal language model (a chat model such as Qwen2.5-Instruct) and that only a
-small LoRA adapter is trained and saved, never the base weights.
+(``base_opus_mt_transformer.py``): tokenize, train, generate in ``predict``.
+What changes is that the model is a causal language model (a chat model such
+as Qwen2.5-Instruct) and that only a small LoRA adapter is trained and saved,
+never the base weights.
+
+This class decides what DashAI needs and no library does for it: how a row
+becomes messages, which tokens are learned, which rows were cut, what a run
+records. Loading, training, generating and saving the adapter go through a
+training engine (``training_engines.py``): Transformers with PEFT by default,
+and another library only needs another engine.
 
 How an example becomes training data:
 
@@ -21,14 +27,13 @@ How an example becomes training data:
 
 import json
 import logging
-import shutil
-import tempfile
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, Optional, Union
 
 from sklearn.exceptions import NotFittedError
 
+from DashAI.back.core.enums.metrics import LevelEnum, SplitEnum
 from DashAI.back.core.schema_fields import (
     BaseSchema,
     enum_field,
@@ -40,6 +45,13 @@ from DashAI.back.core.schema_fields import (
 )
 from DashAI.back.core.utils import MultilingualString
 from DashAI.back.dependencies.downloads.downloadable import HFPretrainedDownloadMixin
+from DashAI.back.models.hugging_face.training_engines import (
+    LORA,
+    QLORA,
+    TrainingEngine,
+    TrainingProgress,
+    TransformersEngine,
+)
 from DashAI.back.models.instruction_tuning_model import InstructionTuningModel
 from DashAI.back.models.utils import (
     GPU_OR_CPU,
@@ -54,9 +66,6 @@ logger = logging.getLogger(__name__)
 
 #: Label value that PyTorch's cross-entropy skips: the prompt's tokens get it.
 IGNORE_INDEX = -100
-
-LORA = "LoRA"
-QLORA = "QLoRA"
 
 
 def build_messages(
@@ -574,22 +583,44 @@ class LoraCausalLMSchema(BaseSchema):
     )  # type: ignore
 
 
+class _RunProgress(TrainingProgress):
+    """What the model does while its engine trains.
+
+    For now: score the validation rows every ``log_validation_every_n_epochs``
+    epochs, as the Opus-MT models do through ``MetricsCallback``. The live
+    loss (5.1) and the stop request (5.7) will be added here, for every
+    engine at once.
+    """
+
+    def __init__(self, model: "LoraCausalLMMixin", x_validation, y_validation):
+        self.model = model
+        self.x_validation = x_validation
+        self.y_validation = y_validation
+
+    def on_epoch(self, epoch: int) -> None:
+        every = self.model.log_validation_every_n_epochs
+        if every and self.x_validation is not None and epoch % every == 0:
+            self.model.calculate_metrics(
+                split=SplitEnum.VALIDATION,
+                level=LevelEnum.EPOCH,
+                x_data=self.x_validation,
+                y_data=self.y_validation,
+                log_index=epoch,
+            )
+
+
 class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
     """A chat language model fine-tuned with a LoRA or QLoRA adapter.
 
     Subclasses set ``MODEL_NAME`` (the Hugging Face repo of an instruction
-    model with a chat template) and ``SCHEMA``. Everything else lives here.
+    model with a chat template) and ``SCHEMA``. Everything else lives here
+    and in the training engine (``ENGINE``).
 
     The base model is downloaded once into the component's folder, like any
     other downloadable model. A trained run saves only the adapter (a few MB),
-    the tokenizer, the parameters and the commit of the base model; loading
-    it reads the base model from the download folder again and puts the
-    adapter on top.
-
-    Precision: the trainable path uses bfloat16 on GPUs that compute in it
-    natively (Ampere and newer) and float32 everywhere else. float16 is not
-    used: it overflows easily in training and is not faster on older GPUs
-    such as Pascal, which have no tensor cores.
+    the tokenizer, the hyperparameters and the commit of the base model;
+    loading it reads the base model from the download folder again and puts
+    the adapter on top.
 
     Memory: what fills the GPU is not the adapter but the output layer. Every
     token is scored against the whole vocabulary (about 152,000 entries for
@@ -602,11 +633,14 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
     MODEL_NAME: str = ""
     TEMP_CHECKPOINT_DIR: str = "DashAI/back/user_models/temp_checkpoints_lora"
     #: What a saved run records besides the adapter: the base model and the
-    #: parameters it was trained with.
+    #: hyperparameters it was trained with.
     INFO_FILE: str = "dashai_lora.json"
+    #: The library that loads, trains and runs the model. Not a choice in the
+    #: form yet: with a single engine, a selector would only confuse.
+    ENGINE: type = TransformersEngine
 
     def __init__(self, adapter_dir: Optional[str] = None, **kwargs):
-        """Load the tokenizer, the base model and the adapter.
+        """Load the base model and the adapter through the engine.
 
         Parameters
         ----------
@@ -615,11 +649,12 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             matrix is zero, so before training it leaves the base model's
             answers unchanged.
         **kwargs
-            The schema's parameters. One left out takes its default.
+            The schema's hyperparameters. One left out takes its default.
         """
-        # A run saved or created before a parameter existed does not have it.
-        # Its default is what the code did then (the seed, for instance, was
-        # fixed at 42), so such a run still loads and trains the same way.
+        # A run saved or created before a hyperparameter existed does not
+        # have it. Its default is what the code did then (the seed, for
+        # instance, was fixed at 42), so such a run still loads and trains
+        # the same way.
         params = self.validate_and_transform({**self.defaults(), **kwargs})
         if not self.MODEL_NAME:
             raise ValueError(
@@ -628,28 +663,15 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         self.params = dict(params)
         self.method = params["method"]
         self.num_train_epochs = params["num_train_epochs"]
-        self.batch_size = params["batch_size"]
-        self.gradient_accumulation_steps = params["gradient_accumulation_steps"]
-        self.learning_rate = params["learning_rate"]
         self.max_length = params["max_length"]
         self.system_prompt = params["system_prompt"]
         self.generation_batch_size = params["generation_batch_size"]
         self.max_new_tokens = params["max_new_tokens"]
         self.log_validation_every_n_epochs = params["log_validation_every_n_epochs"]
         self.seed = params["seed"]
-        self.device = self._resolve_device(params["device"])
 
-        from transformers import AutoTokenizer
-
-        # A saved run keeps its own tokenizer, so the chat template it was
-        # trained with travels with it.
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            adapter_dir or self._pretrained_source()
-        )
-        if self.tokenizer.pad_token is None:
-            self.tokenizer.pad_token = self.tokenizer.eos_token
-
-        self.model = self._load_model(adapter_dir, params)
+        self.engine: TrainingEngine = self.ENGINE()
+        self.engine.load(self._pretrained_source(), adapter_dir, self.params)
         #: Commit of the base model the adapter sits on, as downloaded; None
         #: when unknown. ``load`` replaces it with the one the run was
         #: trained on.
@@ -657,6 +679,16 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         self.fitted = adapter_dir is not None
         #: Filled by ``train``: loss per logging step, time and peak memory.
         self.training_summary: Dict = {}
+
+    @property
+    def tokenizer(self):
+        """The engine's tokenizer, with the model's chat template."""
+        return self.engine.tokenizer
+
+    @property
+    def model(self):
+        """The engine's model object. What it is depends on the engine."""
+        return self.engine.model
 
     @classmethod
     def defaults(cls) -> Dict:
@@ -687,117 +719,6 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             # Same as _pretrained_source: the folder may not be resolvable
             # outside a running DashAI. An unknown revision is not an error.
             return None
-
-    def _resolve_device(self, device: str) -> str:
-        """Decide where the model runs.
-
-        A GPU that was asked for but is not there falls back to the CPU, so a
-        run saved on a machine with a GPU still loads on one without.
-
-        Parameters
-        ----------
-        device : str
-            The device the user chose, "GPU" or "CPU".
-
-        Returns
-        -------
-        str
-            "GPU" or "CPU".
-
-        Raises
-        ------
-        ValueError
-            If QLoRA would have to run on the CPU: bitsandbytes needs a GPU.
-        """
-        import torch
-
-        on_gpu = device.upper() == "GPU" and torch.cuda.is_available()
-        if self.method == QLORA and not on_gpu:
-            raise ValueError(
-                "QLoRA loads the base model in 4 bits with bitsandbytes, which "
-                "needs an NVIDIA GPU. Choose LoRA to train on CPU."
-            )
-        return "GPU" if on_gpu else "CPU"
-
-    def _dtype(self):
-        """Choose the precision of the base model and of the training.
-
-        Returns
-        -------
-        torch.dtype
-            bfloat16 where the GPU computes in it natively (Ampere and
-            newer), float32 elsewhere.
-        """
-        import torch
-
-        if self.device == "GPU" and torch.cuda.get_device_capability()[0] >= 8:
-            return torch.bfloat16
-        return torch.float32
-
-    def _load_model(self, adapter_dir: Optional[str], params: dict):
-        """Load the base model and put an adapter on it.
-
-        Parameters
-        ----------
-        adapter_dir : str or None
-            A saved adapter to load. None creates a new one.
-        params : dict
-            The validated parameters, for the adapter's rank, alpha and
-            dropout.
-
-        Returns
-        -------
-        peft.PeftModel
-            The base model, frozen, with the adapter on top.
-        """
-        from peft import LoraConfig, PeftModel, get_peft_model
-        from transformers import AutoModelForCausalLM, set_seed
-
-        load_kwargs = {"dtype": self._dtype()}
-        if self.method == QLORA:
-            from transformers import BitsAndBytesConfig
-
-            load_kwargs["quantization_config"] = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_quant_type="nf4",
-                bnb_4bit_use_double_quant=True,
-                bnb_4bit_compute_dtype=self._dtype(),
-            )
-            # A 4-bit model cannot be moved after loading: it is placed on
-            # the GPU as it loads.
-            load_kwargs["device_map"] = {"": 0}
-
-        base = AutoModelForCausalLM.from_pretrained(
-            self._pretrained_source(), **load_kwargs
-        )
-
-        if adapter_dir is not None:
-            return PeftModel.from_pretrained(base, adapter_dir)
-
-        if self.method == QLORA:
-            from peft import prepare_model_for_kbit_training
-
-            # Keeps the layer norms in full precision and lets gradients flow
-            # through the frozen 4-bit layers to the adapter.
-            base = prepare_model_for_kbit_training(
-                base, use_gradient_checkpointing=False
-            )
-
-        config = LoraConfig(
-            r=params["lora_r"],
-            lora_alpha=params["lora_alpha"],
-            lora_dropout=params["lora_dropout"],
-            # Every linear layer of the transformer blocks (attention and
-            # MLP), whatever the architecture calls them. The output layer is
-            # left out.
-            target_modules="all-linear",
-            task_type="CAUSAL_LM",
-        )
-        # The adapter's first matrix starts at random values. The Trainer
-        # seeds itself only once it is created, after this, so without this
-        # line the same parameters would start from a different adapter.
-        set_seed(params["seed"])
-        return get_peft_model(base, config)
 
     def prompts(self, x: "DashAIDataset") -> List[str]:
         """Build the prompt of every row, as the model reads it.
@@ -933,101 +854,34 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         LoraCausalLMMixin
             The model, with its adapter trained.
         """
-        import torch
-
         self.fitted = True
         if self.num_train_epochs == 0:
             self.training_summary = {"epochs": 0}
             return self
 
-        from datasets import Dataset
-        from transformers import DataCollatorForSeq2Seq, Trainer, TrainingArguments
-
-        from DashAI.back.models.hugging_face.metrics_callback import MetricsCallback
-
-        self.tokenizer.padding_side = "right"
+        # The examples are built here, not in the engine: which tokens the
+        # model learns from is decided once, the same for every engine.
         examples = self.tokenize_data(x_train, y_train)
         counts = self.count_examples(len(x_train), examples)
-        dataset = Dataset.from_list(examples)
-
-        output_root = resolve_temp_checkpoint_dir(self.TEMP_CHECKPOINT_DIR)
-        output_root.mkdir(parents=True, exist_ok=True)
-        run_output_dir = tempfile.mkdtemp(
-            prefix=f"{self.__class__.__name__.lower()}_", dir=str(output_root)
-        )
-
         has_validation = x_validation is not None and y_validation is not None
-        # Only the validation scores, and only if asked: scoring generates one
-        # response per row, which for the training rows would cost more than
-        # the training itself.
-        metrics_callback = MetricsCallback(
-            model_instance=self,
-            x_train=x_train,
-            y_train=y_train,
-            x_val=x_validation,
-            y_val=y_validation,
-            total_epochs=self.num_train_epochs,
-            log_training_every_n_epochs=None,
-            log_training_every_n_steps=None,
-            log_val_every_n_epochs=(
-                self.log_validation_every_n_epochs if has_validation else None
-            ),
-            log_val_every_n_steps=None,
+        progress = _RunProgress(
+            self,
+            x_validation if has_validation else None,
+            y_validation if has_validation else None,
         )
 
-        args = TrainingArguments(
-            output_dir=run_output_dir,
-            num_train_epochs=self.num_train_epochs,
-            per_device_train_batch_size=self.batch_size,
-            gradient_accumulation_steps=self.gradient_accumulation_steps,
-            learning_rate=self.learning_rate,
-            # The learning rate falls linearly to zero (the Trainer's default).
-            logging_steps=5,
-            # Nothing is kept from the temporary folder: the adapter is saved
-            # by DashAI when the run ends.
-            save_strategy="no",
-            report_to=[],
-            bf16=self._dtype() == torch.bfloat16,
-            use_cpu=self.device == "CPU",
-            # The examples carry only the columns the model reads.
-            remove_unused_columns=False,
-            # The order of the examples and the dropout.
-            seed=self.seed,
-        )
-        trainer = Trainer(
-            model=self.model,
-            args=args,
-            train_dataset=dataset,
-            # Pads each batch to its longest example; the labels are padded
-            # with -100, so padding never counts in the loss either.
-            data_collator=DataCollatorForSeq2Seq(
-                self.tokenizer, padding=True, label_pad_token_id=IGNORE_INDEX
-            ),
-            callbacks=[metrics_callback],
-        )
-
-        if self.device == "GPU":
-            torch.cuda.reset_peak_memory_stats()
         start = time.perf_counter()
-        try:
-            trainer.train()
-        finally:
-            shutil.rmtree(run_output_dir, ignore_errors=True)
-
+        engine_summary = self.engine.train(
+            examples,
+            self.params,
+            resolve_temp_checkpoint_dir(self.TEMP_CHECKPOINT_DIR),
+            progress,
+        )
         self.training_summary = {
             "epochs": self.num_train_epochs,
             **counts,
             "seconds": round(time.perf_counter() - start, 1),
-            "peak_gpu_memory_mb": (
-                round(torch.cuda.max_memory_allocated() / 2**20)
-                if self.device == "GPU"
-                else None
-            ),
-            "loss": [
-                {"step": entry["step"], "epoch": entry["epoch"], "loss": entry["loss"]}
-                for entry in trainer.state.log_history
-                if "loss" in entry
-            ],
+            **engine_summary,
         }
         return self
 
@@ -1052,54 +906,17 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
         NotFittedError
             If the model was not trained or loaded.
         """
-        import torch
-
         if not self.fitted:
             raise NotFittedError(
                 f"This {self.__class__.__name__} instance is not fitted yet. "
                 "Call 'train' with appropriate arguments before using this estimator."
             )
-
-        # A 4-bit model was placed on the GPU as it loaded and cannot move.
-        if self.method != QLORA:
-            self.model.to("cuda" if self.device == "GPU" else "cpu")
-        self.model.eval()
-        prompts = self.prompts(x_pred)
-        responses = []
-        # Left padding, so every prompt in a batch ends right where the
-        # generation starts. Put back afterwards: validation during training
-        # calls this between two training steps, which pad on the right.
-        padding_side = self.tokenizer.padding_side
-        self.tokenizer.padding_side = "left"
-        try:
-            for start in range(0, len(prompts), self.generation_batch_size):
-                batch = self.tokenizer(
-                    prompts[start : start + self.generation_batch_size],
-                    return_tensors="pt",
-                    padding=True,
-                    add_special_tokens=False,
-                ).to(self.model.device)
-                with torch.no_grad():
-                    generated = self.model.generate(
-                        **batch,
-                        max_new_tokens=self.max_new_tokens,
-                        do_sample=False,
-                        pad_token_id=self.tokenizer.pad_token_id,
-                    )
-                # The output repeats the prompt: keep only what was generated.
-                new_tokens = generated[:, batch["input_ids"].shape[1] :]
-                responses.extend(
-                    text.strip()
-                    for text in self.tokenizer.batch_decode(
-                        new_tokens, skip_special_tokens=True
-                    )
-                )
-        finally:
-            self.tokenizer.padding_side = padding_side
-        return responses
+        return self.engine.generate(
+            self.prompts(x_pred), self.max_new_tokens, self.generation_batch_size
+        )
 
     def save(self, filename: Union[str, Path]) -> None:
-        """Save the adapter, the tokenizer and the parameters.
+        """Save the adapter, the tokenizer and the hyperparameters.
 
         The base model is not saved: it stays in the component's download
         folder, and ``load`` reads it from there.
@@ -1114,9 +931,7 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             save_dir.unlink()
         save_dir.mkdir(parents=True, exist_ok=True)
 
-        # On a PEFT model this writes only the adapter's weights.
-        self.model.save_pretrained(save_dir)
-        self.tokenizer.save_pretrained(save_dir)
+        self.engine.save_adapter(save_dir)
         info = {
             "base_model": self.MODEL_NAME,
             # The adapter only fits the exact weights it was trained on: if
