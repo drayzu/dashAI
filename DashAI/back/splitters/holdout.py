@@ -392,10 +392,10 @@ class HoldoutSplitter(PartitionSplitter):
             "split is enough."
         ),
         es=(
-            "Corta el conjunto en entrenamiento, validacion y prueba con "
+            "Corta el conjunto en entrenamiento, validación y prueba con "
             "las proporciones que elijas. Las filas se toman al azar "
             "salvo que desactives la mezcla, y pueden tomarse conservando "
-            "el balance de clases del conjunto completo. Es la opcion "
+            "el balance de clases del conjunto completo. Es la opción "
             "habitual cuando basta con un solo corte."
         ),
         pt=(

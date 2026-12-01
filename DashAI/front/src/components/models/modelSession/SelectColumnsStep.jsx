@@ -343,15 +343,16 @@ function SelectColumnsStep({
               { taskName: taskDisplayName || newExp.task_name },
             )}
           </AlertTitle>
-          <Grid container spacing={4}>
+          <Grid container spacing={1}>
             {roles.map((role) => (
               <Grid size={{ xs: 12 }} key={role.name}>
                 <Box
                   sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 2,
-                    flexWrap: "wrap",
+                    // Una sola línea que fluye: con flex, cada trozo de la
+                    // frase saltaba a su propia línea.
+                    display: "block",
+                    lineHeight: 2,
+                    "& .MuiChip-root": { mx: 0.5, verticalAlign: "middle" },
                   }}
                 >
                   <Trans

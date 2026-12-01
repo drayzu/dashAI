@@ -42,7 +42,7 @@
     "configureOptimizer": "Configurar optimización de hiperparámetros",
     "currentExperiments": "Experimentos Actuales",
     "currentOptimizerSettings": "Configuración Actual del Optimizador {{optimizer}}",
-    "datasetRoleColumnRequirements": "<0>{{role}}: las columnas deben ser de los tipos</0><1></1><2>, y deben tener una cardinalidad de </2><3>{{cardinality}}.</3>",
+    "datasetRoleColumnRequirements": "<0>{{role}}: columnas de tipo</0><1></1><2>; cantidad: </2><3>{{cardinality}}.</3>",
     "cardinalityAtLeast": "al menos {{min}}",
     "cardinalityBetween": "{{min}} a {{max}}",
     "duration": "Duración",

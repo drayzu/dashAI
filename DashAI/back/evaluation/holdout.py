@@ -46,8 +46,8 @@ class HoldoutEvaluationStrategy(SinglePartitionEvaluationStrategy):
         ),
         es=(
             "Holdout corta el conjunto una sola vez. El modelo entrena con una "
-            "parte y se evalua con filas que nunca vio. Es rapido, pero el "
-            "resultado depende de que filas cayeron en cada parte."
+            "parte y se evalúa con filas que nunca vio. Es rápido, pero el "
+            "resultado depende de qué filas cayeron en cada parte."
         ),
         pt=(
             "O holdout corta o conjunto uma unica vez. O modelo treina em uma "
