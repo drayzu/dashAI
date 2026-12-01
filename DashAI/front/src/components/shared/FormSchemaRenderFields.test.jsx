@@ -275,7 +275,7 @@ describe("relevance on a union field, the SimpleImputer case", () => {
 
     expect(inputFor(container, "fill_value")).toBeDisabled();
     const chips = screen.getAllByRole("button", {
-      name: /Int|Float|String|Null/,
+      name: /^(Number|Decimal|Text|Off)$/,
     });
     expect(chips.length).toBeGreaterThan(0);
     chips.forEach((chip) => expect(chip).toBeDisabled());
@@ -302,7 +302,7 @@ describe("relevance on a union field, the SimpleImputer case", () => {
 
     expect(inputFor(container, "fill_value")).not.toBeDisabled();
     screen
-      .getAllByRole("button", { name: /Int|Float|String|Null/ })
+      .getAllByRole("button", { name: /^(Number|Decimal|Text|Off)$/ })
       .forEach((chip) => expect(chip).not.toBeDisabled());
     expect(
       screen.queryByText(/only used by the "constant" strategy/i),

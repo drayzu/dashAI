@@ -1,4 +1,8 @@
 {
+  "valueTypeText": "文本",
+  "valueTypeInteger": "整数",
+  "valueTypeDecimal": "小数",
+  "valueTypeNone": "关闭",
   "actions": "操作",
   "copy": "复制",
   "copied": "已复制",

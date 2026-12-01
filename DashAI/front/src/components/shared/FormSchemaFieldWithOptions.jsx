@@ -3,6 +3,7 @@ import FormSchemaField from "./FormSchemaField";
 import SingleSelectChipGroup from "./SingleSelectChipGroup";
 import { getValidator } from "../../utils/schema";
 import PropTypes from "prop-types";
+import { useTranslation } from "react-i18next";
 import FormSchemaFieldCard from "./FormSchemaFieldCard";
 
 /**
@@ -10,11 +11,13 @@ import FormSchemaFieldCard from "./FormSchemaFieldCard";
  * The type-selector chip group (String / Int / Float / Null) lives in the card header.
  * The body renders the appropriate input for the selected type.
  */
-const typesLabels = {
-  string: "String",
-  integer: "Int",
-  number: "Float",
-  null: "Null",
+// Etiquetas para el usuario, no nombres de tipos de programación; se
+// traducen como el resto de la interfaz (common.json de cada idioma).
+const typesLabelKeys = {
+  string: "common:valueTypeText",
+  integer: "common:valueTypeInteger",
+  number: "common:valueTypeDecimal",
+  null: "common:valueTypeNone",
 };
 
 const getType = (value, options) => {
@@ -45,6 +48,7 @@ function FormSchemaFieldWithOptions({
   disabled = false,
   ...rest
 }) {
+  const { t } = useTranslation(["common"]);
   const [selectedType, setSelectedType] = useState(null);
   const [errorField, setErrorField] = useState(null);
 
@@ -92,7 +96,7 @@ function FormSchemaFieldWithOptions({
     <SingleSelectChipGroup
       options={options.map(({ type }) => ({
         key: type,
-        label: typesLabels[type],
+        label: t(typesLabelKeys[type]),
       }))}
       onChange={handleTypeChange}
       selected={selectedType}

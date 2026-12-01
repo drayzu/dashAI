@@ -1,4 +1,8 @@
 {
+  "valueTypeText": "Texto",
+  "valueTypeInteger": "Número",
+  "valueTypeDecimal": "Decimal",
+  "valueTypeNone": "Desactivado",
   "actions": "Acciones",
   "copy": "Copiar",
   "copied": "Copiado",
