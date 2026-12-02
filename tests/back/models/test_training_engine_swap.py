@@ -69,7 +69,11 @@ class FakeEngine(TrainingEngine):
             progress.on_step(epoch, 1.0 / epoch)
             progress.on_epoch(epoch)
         self.answer = "trained"
-        return {"peak_gpu_memory_mb": None, "loss": [{"step": 1, "loss": 1.0}]}
+        return {
+            "peak_gpu_memory_mb": None,
+            "steps": params["num_train_epochs"],
+            "loss": [{"step": 1, "loss": 1.0}],
+        }
 
     def generate(self, prompts, max_new_tokens, batch_size):
         return [self.answer] * len(prompts)

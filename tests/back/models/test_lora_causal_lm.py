@@ -29,9 +29,23 @@ from DashAI.back.models.hugging_face.base_lora_causal_lm import (
     tokenize_example,
 )
 from DashAI.back.models.hugging_face.qwen25_lora_model import Qwen25_05BInstructLoRA
-from DashAI.back.models.hugging_face.training_engines import TrainingProgress
+from DashAI.back.models.hugging_face.training_engines import (
+    OPTIMIZER_ADAMW_8BIT,
+    QUANT_8BIT,
+    SCHEDULER_CONSTANT,
+    SCHEDULER_COSINE,
+    TARGET_ALL_LINEAR,
+    TARGET_ATTENTION,
+    TARGET_MLP,
+    TrainingProgress,
+    TransformersEngine,
+)
 
 pytest.importorskip("peft")
+
+#: The linear layers of a Qwen2 block.
+ATTENTION_LAYERS = {"q_proj", "k_proj", "v_proj", "o_proj"}
+MLP_LAYERS = {"gate_proj", "up_proj", "down_proj"}
 
 CHAT_TEMPLATE = (
     "{% for m in messages %}<|im_start|>{{ m['role'] }}\n"
@@ -714,6 +728,203 @@ def test_the_engine_stops_after_the_update_in_which_it_was_asked(tmp_path):
     # Asked once, after the first update, and nothing else was trained.
     assert recorder.asked == 1
     assert recorder.epochs == []
+
+
+# --------------------------------------------------------------------------- #
+# Every hyperparameter reaches the library
+# --------------------------------------------------------------------------- #
+
+#: (hyperparameter, value, argument of TrainingArguments, what it must hold).
+TRAINER_ARGUMENTS = [
+    ("num_train_epochs", 3, "num_train_epochs", 3),
+    ("max_steps", 7, "max_steps", 7),
+    ("batch_size", 4, "per_device_train_batch_size", 4),
+    ("gradient_accumulation_steps", 2, "gradient_accumulation_steps", 2),
+    ("learning_rate", 1e-3, "learning_rate", 1e-3),
+    ("lr_scheduler", SCHEDULER_COSINE, "lr_scheduler_type", "cosine"),
+    # The Trainer's plain "constant" would ignore the warmup.
+    ("lr_scheduler", SCHEDULER_CONSTANT, "lr_scheduler_type", "constant_with_warmup"),
+    ("warmup_steps", 3, "warmup_steps", 3),
+    ("weight_decay", 0.01, "weight_decay", 0.01),
+    ("optimizer", OPTIMIZER_ADAMW_8BIT, "optim", "adamw_bnb_8bit"),
+    ("gradient_checkpointing", True, "gradient_checkpointing", True),
+    ("seed", 7, "seed", 7),
+]
+#: (hyperparameter, value, attribute of LoraConfig, what it must hold).
+ADAPTER_ARGUMENTS = [
+    ("lora_r", 16, "r", 16),
+    ("lora_alpha", 32, "lora_alpha", 32),
+    ("lora_dropout", 0.1, "lora_dropout", 0.1),
+    ("target_modules", TARGET_ATTENTION, "target_modules", ATTENTION_LAYERS),
+    ("target_modules", TARGET_MLP, "target_modules", MLP_LAYERS),
+]
+#: Read by the model class or when loading, and tested elsewhere in this file.
+NOT_A_LIBRARY_ARGUMENT = {
+    "method",
+    "quantization",
+    "device",
+    "max_length",
+    "system_prompt",
+    "max_new_tokens",
+    "generation_batch_size",
+    "log_validation_every_n_epochs",
+}
+
+
+def test_every_hyperparameter_is_checked():
+    """A new hyperparameter has to be added above, or it may reach nothing."""
+    checked = {name for name, *_ in TRAINER_ARGUMENTS + ADAPTER_ARGUMENTS}
+
+    assert checked | NOT_A_LIBRARY_ARGUMENT == set(LoraCausalLMSchema.model_fields)
+
+
+@pytest.mark.parametrize(("name", "value", "argument", "expected"), TRAINER_ARGUMENTS)
+def test_the_hyperparameter_reaches_the_trainer(
+    tmp_path, name, value, argument, expected
+):
+    args = TransformersEngine()._training_arguments(
+        _params(**{name: value}), str(tmp_path)
+    )
+
+    assert getattr(args, argument) == expected
+
+
+@pytest.mark.parametrize(("name", "value", "attribute", "expected"), ADAPTER_ARGUMENTS)
+def test_the_hyperparameter_reaches_the_adapter(name, value, attribute, expected):
+    config = TransformersEngine()._lora_config(_params(**{name: value}))
+
+    assert getattr(config, attribute) == expected
+
+
+def test_the_defaults_train_as_the_trainer_did_before_they_existed(tmp_path):
+    """Before, these arguments were not passed: the Trainer used its own."""
+    from transformers import TrainingArguments
+
+    args = TransformersEngine()._training_arguments(_params(), str(tmp_path))
+    trainer_default = TrainingArguments(output_dir=str(tmp_path))
+
+    for argument in (
+        "max_steps",
+        "lr_scheduler_type",
+        "warmup_steps",
+        "weight_decay",
+        "optim",
+        "gradient_checkpointing",
+    ):
+        assert getattr(args, argument) == getattr(trainer_default, argument), argument
+
+
+def test_the_default_adapter_and_quantization_are_the_ones_used_before():
+    engine = TransformersEngine()
+
+    assert engine._lora_config(_params()).target_modules == "all-linear"
+    quantization = engine._quantization_config(_params())
+    assert quantization.load_in_4bit
+    assert quantization.bnb_4bit_quant_type == "nf4"
+    assert quantization.bnb_4bit_use_double_quant
+
+
+def test_8_bit_quantization_reaches_bitsandbytes():
+    quantization = TransformersEngine()._quantization_config(
+        _params(quantization=QUANT_8BIT)
+    )
+
+    assert quantization.load_in_8bit
+    assert not quantization.load_in_4bit
+
+
+def test_the_quantization_only_applies_to_qlora():
+    (rule,) = LoraCausalLMSchema.rules
+
+    assert rule.field == "quantization"
+    assert rule.effect == "disable"
+
+
+def _adapted_layers(model) -> set:
+    return {
+        name.split(".")[-1]
+        for name, module in model.model.named_modules()
+        if hasattr(module, "lora_A")
+    }
+
+
+@pytest.mark.parametrize(
+    ("choice", "layers"),
+    [
+        (TARGET_ALL_LINEAR, ATTENTION_LAYERS | MLP_LAYERS),
+        (TARGET_ATTENTION, ATTENTION_LAYERS),
+        (TARGET_MLP, MLP_LAYERS),
+    ],
+)
+def test_the_adapter_goes_on_the_chosen_layers(tiny_base, choice, layers):
+    model = TinyLoraModel(**_params(target_modules=choice))
+
+    assert _adapted_layers(model) == layers
+
+
+def test_max_steps_wins_over_the_epochs(tiny_base):
+    # 5 epochs of 2 batches would be 10 updates.
+    def steps(max_steps):
+        model = TinyLoraModel(
+            **_params(
+                num_train_epochs=5, gradient_accumulation_steps=1, max_steps=max_steps
+            )
+        )
+        return model.train(_x(), _y()).training_summary["steps"]
+
+    assert steps(0) == 10
+    assert steps(3) == 3
+
+
+def test_gradient_checkpointing_saves_memory_not_results(tiny_base):
+    """It recomputes what it did not keep, with the same dropout."""
+
+    def trained(checkpointing):
+        model = TinyLoraModel(
+            **_params(
+                num_train_epochs=2,
+                gradient_accumulation_steps=1,
+                learning_rate=1e-2,
+                gradient_checkpointing=checkpointing,
+            )
+        )
+        model.train(_x(), _y())
+        assert model.model.base_model.model.is_gradient_checkpointing == checkpointing
+        return _adapter(model, "lora_B")
+
+    for plain, checkpointed in zip(trained(False), trained(True), strict=True):
+        assert torch.allclose(plain, checkpointed, atol=1e-6)
+
+
+def test_the_8_bit_optimizer_on_cpu_is_refused(tiny_base):
+    model = TinyLoraModel(**_params(optimizer=OPTIMIZER_ADAMW_8BIT))
+
+    with pytest.raises(ValueError, match="needs an NVIDIA GPU"):
+        model.train(_x(), _y())
+
+
+def test_a_run_saved_before_these_hyperparameters_still_loads(tiny_base, tmp_path):
+    run = _saved_run(tmp_path / "run")
+    info_file = run / TinyLoraModel.INFO_FILE
+    info = json.loads(info_file.read_text())
+    new = {
+        "quantization",
+        "target_modules",
+        "max_steps",
+        "lr_scheduler",
+        "warmup_steps",
+        "weight_decay",
+        "optimizer",
+        "gradient_checkpointing",
+    }
+    info["params"] = {k: v for k, v in info["params"].items() if k not in new}
+    info_file.write_text(json.dumps(info))
+
+    loaded = TinyLoraModel.load(run)
+
+    assert {name: loaded.params[name] for name in new} == {
+        name: _params()[name] for name in new
+    }
 
 
 # --------------------------------------------------------------------------- #

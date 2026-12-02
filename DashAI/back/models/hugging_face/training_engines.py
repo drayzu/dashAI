@@ -28,8 +28,26 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, List, Optional
 
+# Values of the hyperparameters with a fixed set of choices. They name the
+# idea, not a library's spelling of it: each engine translates them to its
+# own (Transformers calls the cosine schedule "cosine", another library may
+# not).
 LORA = "LoRA"
 QLORA = "QLoRA"
+
+QUANT_4BIT = "4-bit"
+QUANT_8BIT = "8-bit"
+
+TARGET_ALL_LINEAR = "All linear"
+TARGET_ATTENTION = "Attention"
+TARGET_MLP = "MLP"
+
+SCHEDULER_LINEAR = "Linear"
+SCHEDULER_COSINE = "Cosine"
+SCHEDULER_CONSTANT = "Constant"
+
+OPTIMIZER_ADAMW = "AdamW"
+OPTIMIZER_ADAMW_8BIT = "AdamW 8-bit"
 
 
 class TrainingProgress:
@@ -131,8 +149,15 @@ class TrainingEngine(ABC):
         Returns
         -------
         dict
-            ``peak_gpu_memory_mb`` (None without a GPU) and ``loss``, a list
-            of ``{"step", "epoch", "loss"}``.
+            ``peak_gpu_memory_mb`` (None without a GPU), ``steps`` (the
+            updates done) and ``loss``, a list of ``{"step", "epoch",
+            "loss"}``.
+
+        Raises
+        ------
+        ValueError
+            If a hyperparameter cannot run on this machine (for instance, an
+            optimizer that needs a GPU).
         """
 
     @abstractmethod
@@ -174,7 +199,31 @@ class TransformersEngine(TrainingEngine):
     newer) and float32 everywhere else. float16 is not used: it overflows
     easily in training and is not faster on older GPUs such as Pascal, which
     have no tensor cores.
+
+    The hyperparameters with a fixed set of choices are translated to
+    Transformers' and PEFT's names by the tables below, so the schema does
+    not depend on how these libraries spell them.
     """
+
+    #: Layers that get an adapter. The names of the attention and MLP layers
+    #: are those of Llama-style models (Qwen, Llama, Mistral, Gemma); PEFT
+    #: refuses a model that has none of them.
+    TARGET_MODULES = {
+        TARGET_ALL_LINEAR: "all-linear",
+        TARGET_ATTENTION: ["q_proj", "k_proj", "v_proj", "o_proj"],
+        TARGET_MLP: ["gate_proj", "up_proj", "down_proj"],
+    }
+    SCHEDULERS = {
+        SCHEDULER_LINEAR: "linear",
+        SCHEDULER_COSINE: "cosine",
+        # The Trainer's plain "constant" ignores the warmup.
+        SCHEDULER_CONSTANT: "constant_with_warmup",
+    }
+    OPTIMIZERS = {
+        # The Trainer's default: what every run used before it was a choice.
+        OPTIMIZER_ADAMW: "adamw_torch_fused",
+        OPTIMIZER_ADAMW_8BIT: "adamw_bnb_8bit",
+    }
 
     def __init__(self):
         self.model = None
@@ -207,7 +256,7 @@ class TransformersEngine(TrainingEngine):
         on_gpu = device.upper() == "GPU" and torch.cuda.is_available()
         if self.method == QLORA and not on_gpu:
             raise ValueError(
-                "QLoRA loads the base model in 4 bits with bitsandbytes, which "
+                "QLoRA loads the base model quantized with bitsandbytes, which "
                 "needs an NVIDIA GPU. Choose LoRA to train on CPU."
             )
         return "GPU" if on_gpu else "CPU"
@@ -227,6 +276,108 @@ class TransformersEngine(TrainingEngine):
             return torch.bfloat16
         return torch.float32
 
+    def _quantization_config(self, params: Dict):
+        """How QLoRA stores the frozen base model.
+
+        Parameters
+        ----------
+        params : dict
+            The validated hyperparameters; only ``quantization`` is read.
+
+        Returns
+        -------
+        transformers.BitsAndBytesConfig
+            4 bits in NF4, the format the QLoRA paper introduced for weights
+            that follow a normal distribution, with its scales quantized too
+            (double quantization); or 8 bits.
+        """
+        from transformers import BitsAndBytesConfig
+
+        if params["quantization"] == QUANT_8BIT:
+            return BitsAndBytesConfig(load_in_8bit=True)
+        return BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            # The 4-bit weights are unpacked to this precision to compute.
+            bnb_4bit_compute_dtype=self._dtype(),
+        )
+
+    def _lora_config(self, params: Dict):
+        """The adapter: its rank, scale, dropout and the layers it adapts.
+
+        Parameters
+        ----------
+        params : dict
+            The validated hyperparameters.
+
+        Returns
+        -------
+        peft.LoraConfig
+            The configuration of a new adapter.
+        """
+        from peft import LoraConfig
+
+        return LoraConfig(
+            r=params["lora_r"],
+            lora_alpha=params["lora_alpha"],
+            lora_dropout=params["lora_dropout"],
+            # "all-linear" is every linear layer of the transformer blocks
+            # (attention and MLP), whatever the architecture calls them. The
+            # output layer is always left out.
+            target_modules=self.TARGET_MODULES[params["target_modules"]],
+            task_type="CAUSAL_LM",
+        )
+
+    def _training_arguments(self, params: Dict, output_dir: str):
+        """The ``Trainer``'s arguments for these hyperparameters.
+
+        Parameters
+        ----------
+        params : dict
+            The validated hyperparameters.
+        output_dir : str
+            The temporary folder of this run.
+
+        Returns
+        -------
+        transformers.TrainingArguments
+            The arguments of the training.
+        """
+        import torch
+        from transformers import TrainingArguments
+
+        return TrainingArguments(
+            output_dir=output_dir,
+            num_train_epochs=params["num_train_epochs"],
+            # 0 in the form means "train for the epochs"; the Trainer says
+            # that with -1. A positive value wins over the epochs.
+            max_steps=params["max_steps"] or -1,
+            per_device_train_batch_size=params["batch_size"],
+            gradient_accumulation_steps=params["gradient_accumulation_steps"],
+            learning_rate=params["learning_rate"],
+            lr_scheduler_type=self.SCHEDULERS[params["lr_scheduler"]],
+            warmup_steps=params["warmup_steps"],
+            weight_decay=params["weight_decay"],
+            optim=self.OPTIMIZERS[params["optimizer"]],
+            gradient_checkpointing=params["gradient_checkpointing"],
+            # The non-reentrant variant, which PyTorch recommends: the older
+            # one needs the inputs to require gradients, and with a frozen
+            # base model they do not.
+            gradient_checkpointing_kwargs={"use_reentrant": False},
+            logging_steps=5,
+            # Nothing is kept from the temporary folder: the adapter is saved
+            # by DashAI when the run ends.
+            save_strategy="no",
+            report_to=[],
+            bf16=self._dtype() == torch.bfloat16,
+            use_cpu=self.device == "CPU",
+            # The examples carry only the columns the model reads.
+            remove_unused_columns=False,
+            # The order of the examples and the dropout.
+            seed=params["seed"],
+        )
+
     def load(self, base_source: str, adapter_dir: Optional[str], params: Dict) -> None:
         """Load the tokenizer, the base model and the adapter.
 
@@ -237,10 +388,10 @@ class TransformersEngine(TrainingEngine):
         adapter_dir : str or None
             A saved run to restore, or None for a new adapter.
         params : dict
-            The validated hyperparameters: the method, the device, the
-            adapter's rank, alpha and dropout, and the seed.
+            The validated hyperparameters: the method, the quantization, the
+            device, the adapter's and the seed.
         """
-        from peft import LoraConfig, PeftModel, get_peft_model
+        from peft import PeftModel, get_peft_model
         from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
 
         self.method = params["method"]
@@ -254,16 +405,9 @@ class TransformersEngine(TrainingEngine):
 
         load_kwargs = {"dtype": self._dtype()}
         if self.method == QLORA:
-            from transformers import BitsAndBytesConfig
-
-            load_kwargs["quantization_config"] = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_quant_type="nf4",
-                bnb_4bit_use_double_quant=True,
-                bnb_4bit_compute_dtype=self._dtype(),
-            )
-            # A 4-bit model cannot be moved after loading: it is placed on
-            # the GPU as it loads.
+            load_kwargs["quantization_config"] = self._quantization_config(params)
+            # A quantized model cannot be moved after loading: it is placed
+            # on the GPU as it loads.
             load_kwargs["device_map"] = {"": 0}
 
         base = AutoModelForCausalLM.from_pretrained(base_source, **load_kwargs)
@@ -276,26 +420,17 @@ class TransformersEngine(TrainingEngine):
             from peft import prepare_model_for_kbit_training
 
             # Keeps the layer norms in full precision and lets gradients flow
-            # through the frozen 4-bit layers to the adapter.
+            # through the frozen quantized layers to the adapter. Gradient
+            # checkpointing, when chosen, is turned on by the Trainer.
             base = prepare_model_for_kbit_training(
                 base, use_gradient_checkpointing=False
             )
 
-        config = LoraConfig(
-            r=params["lora_r"],
-            lora_alpha=params["lora_alpha"],
-            lora_dropout=params["lora_dropout"],
-            # Every linear layer of the transformer blocks (attention and
-            # MLP), whatever the architecture calls them. The output layer is
-            # left out.
-            target_modules="all-linear",
-            task_type="CAUSAL_LM",
-        )
         # The adapter's first matrix starts at random values. The Trainer
         # seeds itself only once it is created, after this, so without this
         # line the same hyperparameters would start from a different adapter.
         set_seed(params["seed"])
-        self.model = get_peft_model(base, config)
+        self.model = get_peft_model(base, self._lora_config(params))
 
     def train(
         self,
@@ -320,39 +455,33 @@ class TransformersEngine(TrainingEngine):
         Returns
         -------
         dict
-            ``peak_gpu_memory_mb`` and ``loss``.
+            ``peak_gpu_memory_mb``, ``steps`` and ``loss``.
+
+        Raises
+        ------
+        ValueError
+            If the 8-bit optimizer would have to run on the CPU.
         """
         import torch
         from datasets import Dataset
-        from transformers import DataCollatorForSeq2Seq, Trainer, TrainingArguments
+        from transformers import DataCollatorForSeq2Seq, Trainer
+
+        # Checked here and not in load: a saved run only predicts, and the
+        # optimizer it was trained with does not matter for that.
+        if params["optimizer"] == OPTIMIZER_ADAMW_8BIT and self.device == "CPU":
+            raise ValueError(
+                "AdamW 8-bit comes from bitsandbytes, which needs an NVIDIA "
+                "GPU. Choose AdamW to train on CPU."
+            )
 
         scratch_dir.mkdir(parents=True, exist_ok=True)
         run_output_dir = tempfile.mkdtemp(prefix="lora_", dir=str(scratch_dir))
 
-        args = TrainingArguments(
-            output_dir=run_output_dir,
-            num_train_epochs=params["num_train_epochs"],
-            per_device_train_batch_size=params["batch_size"],
-            gradient_accumulation_steps=params["gradient_accumulation_steps"],
-            learning_rate=params["learning_rate"],
-            # The learning rate falls linearly to zero (the Trainer's default).
-            logging_steps=5,
-            # Nothing is kept from the temporary folder: the adapter is saved
-            # by DashAI when the run ends.
-            save_strategy="no",
-            report_to=[],
-            bf16=self._dtype() == torch.bfloat16,
-            use_cpu=self.device == "CPU",
-            # The examples carry only the columns the model reads.
-            remove_unused_columns=False,
-            # The order of the examples and the dropout.
-            seed=params["seed"],
-        )
         # Training pads on the right; generation sets the left side itself.
         self.tokenizer.padding_side = "right"
         trainer = Trainer(
             model=self.model,
-            args=args,
+            args=self._training_arguments(params, run_output_dir),
             train_dataset=Dataset.from_list(examples),
             # Pads each batch to its longest example; the labels are padded
             # with -100, so padding never counts in the loss either.
@@ -375,6 +504,8 @@ class TransformersEngine(TrainingEngine):
                 if self.device == "GPU"
                 else None
             ),
+            # With max_steps, or when stopped, not epochs × batches.
+            "steps": trainer.state.global_step,
             "loss": [
                 {"step": entry["step"], "epoch": entry["epoch"], "loss": entry["loss"]}
                 for entry in trainer.state.log_history
@@ -403,7 +534,7 @@ class TransformersEngine(TrainingEngine):
         """
         import torch
 
-        # A 4-bit model was placed on the GPU as it loaded and cannot move.
+        # A quantized model was placed on the GPU as it loaded and cannot move.
         if self.method != QLORA:
             self.model.to("cuda" if self.device == "GPU" else "cpu")
         self.model.eval()

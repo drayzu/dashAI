@@ -39,6 +39,10 @@ from sklearn.exceptions import NotFittedError
 from DashAI.back.core.enums.metrics import LevelEnum, SplitEnum
 from DashAI.back.core.schema_fields import (
     BaseSchema,
+    Eq,
+    F,
+    Relevance,
+    bool_field,
     enum_field,
     float_field,
     int_field,
@@ -50,7 +54,17 @@ from DashAI.back.core.utils import MultilingualString
 from DashAI.back.dependencies.downloads.downloadable import HFPretrainedDownloadMixin
 from DashAI.back.models.hugging_face.training_engines import (
     LORA,
+    OPTIMIZER_ADAMW,
+    OPTIMIZER_ADAMW_8BIT,
     QLORA,
+    QUANT_4BIT,
+    QUANT_8BIT,
+    SCHEDULER_CONSTANT,
+    SCHEDULER_COSINE,
+    SCHEDULER_LINEAR,
+    TARGET_ALL_LINEAR,
+    TARGET_ATTENTION,
+    TARGET_MLP,
     TrainingEngine,
     TrainingProgress,
     TransformersEngine,
@@ -341,11 +355,13 @@ def _ml(en: str, es: str, pt: str, de: str, zh: str) -> MultilingualString:
 
 
 class LoraCausalLMSchema(BaseSchema):
-    """Parameters of a language model fine-tuned with a LoRA or QLoRA adapter.
+    """Hyperparameters of a language model fine-tuned with a LoRA or QLoRA adapter.
 
-    Shared by every model built on ``LoraCausalLMMixin``. The training
-    parameters come first, then the adapter's, then those of the generated
-    answers.
+    Shared by every model built on ``LoraCausalLMMixin``. The form shows them
+    in this order: first the ones most runs change, then the adapter's, then
+    the finer points of the optimization, and last those of the generated
+    answers. Every default is what the code did before the hyperparameter
+    existed, so a run saved earlier trains the same way again.
     """
 
     method: schema_field(
@@ -360,33 +376,73 @@ class LoraCausalLMSchema(BaseSchema):
                     "LoRA",
                 ),
                 QLORA: _ml(
-                    "QLoRA (4-bit base model, GPU only)",
-                    "QLoRA (modelo base en 4 bits, solo GPU)",
-                    "QLoRA (modelo base em 4 bits, só GPU)",
-                    "QLoRA (Basismodell in 4 Bit, nur GPU)",
-                    "QLoRA（4 位基础模型，仅 GPU）",
+                    "QLoRA (quantized base model, GPU only)",
+                    "QLoRA (modelo base cuantizado, solo GPU)",
+                    "QLoRA (modelo base quantizado, só GPU)",
+                    "QLoRA (quantisiertes Basismodell, nur GPU)",
+                    "QLoRA（量化基础模型，仅 GPU）",
                 ),
             },
         ),
         placeholder=LORA,
         description=_ml(
             "LoRA trains a small adapter on top of the frozen base model. "
-            "QLoRA does the same with the base model loaded in 4 bits, which "
-            "uses less memory but needs an NVIDIA GPU.",
+            "QLoRA does the same with the base model quantized (stored in 4 "
+            "or 8 bits), which uses less memory but needs an NVIDIA GPU.",
             "LoRA entrena un adaptador pequeño sobre el modelo base congelado. "
-            "QLoRA hace lo mismo con el modelo base cargado en 4 bits, lo que "
-            "usa menos memoria pero necesita una GPU NVIDIA.",
+            "QLoRA hace lo mismo con el modelo base cuantizado (guardado en 4 "
+            "u 8 bits), lo que usa menos memoria pero necesita una GPU NVIDIA.",
             "LoRA treina um adaptador pequeno sobre o modelo base congelado. "
-            "QLoRA faz o mesmo com o modelo base carregado em 4 bits, o que "
-            "usa menos memória mas precisa de uma GPU NVIDIA.",
+            "QLoRA faz o mesmo com o modelo base quantizado (guardado em 4 ou "
+            "8 bits), o que usa menos memória mas precisa de uma GPU NVIDIA.",
             "LoRA trainiert einen kleinen Adapter auf dem eingefrorenen "
-            "Basismodell. QLoRA tut dasselbe mit dem in 4 Bit geladenen "
-            "Basismodell, was weniger Speicher braucht, aber eine NVIDIA-GPU "
-            "erfordert.",
+            "Basismodell. QLoRA tut dasselbe mit quantisiertem Basismodell "
+            "(in 4 oder 8 Bit gespeichert), was weniger Speicher braucht, aber "
+            "eine NVIDIA-GPU erfordert.",
             "LoRA 在冻结的基础模型上训练一个小型适配器。QLoRA 做法相同，"
-            "但基础模型以 4 位加载，占用内存更少，但需要 NVIDIA GPU。",
+            "但基础模型经过量化（以 4 位或 8 位存储），"
+            "占用内存更少，但需要 NVIDIA GPU。",
         ),
         alias=_ml("Method", "Método", "Método", "Methode", "方法"),
+    )  # type: ignore
+    quantization: schema_field(
+        enum_field(
+            enum=[QUANT_4BIT, QUANT_8BIT],
+            labels={
+                QUANT_4BIT: _ml(
+                    "4 bits (NF4)",
+                    "4 bits (NF4)",
+                    "4 bits (NF4)",
+                    "4 Bit (NF4)",
+                    "4 位（NF4）",
+                ),
+                QUANT_8BIT: _ml("8 bits", "8 bits", "8 bits", "8 Bit", "8 位"),
+            },
+        ),
+        placeholder=QUANT_4BIT,
+        description=_ml(
+            "How compressed the base model is loaded with QLoRA. 4 bits uses "
+            "the least memory and is the usual choice. 8 bits keeps the base "
+            "model closer to the original, but uses more memory and, on older "
+            "GPUs, more time.",
+            "Qué tan comprimido se carga el modelo base con QLoRA. 4 bits usa "
+            "la menor memoria y es lo habitual. 8 bits deja el modelo base más "
+            "cerca del original, pero usa más memoria y, en GPU antiguas, más "
+            "tiempo.",
+            "Quão comprimido o modelo base é carregado com QLoRA. 4 bits usa a "
+            "menor memória e é o habitual. 8 bits deixa o modelo base mais "
+            "próximo do original, mas usa mais memória e, em GPUs antigas, mais "
+            "tempo.",
+            "Wie stark komprimiert das Basismodell mit QLoRA geladen wird. "
+            "4 Bit braucht am wenigsten Speicher und ist üblich. 8 Bit hält das "
+            "Basismodell näher am Original, braucht aber mehr Speicher und auf "
+            "älteren GPUs mehr Zeit.",
+            "使用 QLoRA 时基础模型加载的压缩程度。4 位占用内存最少，是常用选择。"
+            "8 位让基础模型更接近原始模型，但占用更多内存，在较旧的 GPU 上也更慢。",
+        ),
+        alias=_ml(
+            "Quantization", "Cuantización", "Quantização", "Quantisierung", "量化"
+        ),
     )  # type: ignore
     num_train_epochs: schema_field(
         int_field(ge=0),
@@ -414,6 +470,33 @@ class LoraCausalLMSchema(BaseSchema):
             "训练轮数",
         ),
     )  # type: ignore
+    learning_rate: schema_field(
+        float_field(gt=0.0),
+        placeholder=2e-4,
+        description=_ml(
+            "Size of each update of the adapter, before the learning rate "
+            "schedule lowers it. Adapters take higher rates than full "
+            "fine-tuning.",
+            "Tamaño de cada actualización del adaptador, antes de que el "
+            "calendario de la tasa de aprendizaje la baje. Los adaptadores "
+            "admiten tasas más altas que el ajuste completo.",
+            "Tamanho de cada atualização do adaptador, antes que o cronograma "
+            "da taxa de aprendizado a reduza. Adaptadores aceitam taxas mais "
+            "altas que o ajuste completo.",
+            "Größe jeder Aktualisierung des Adapters, bevor der Lernratenplan "
+            "sie senkt. Adapter vertragen höhere Raten als ein vollständiges "
+            "Fine-Tuning.",
+            "适配器每次更新的幅度，在学习率调度降低它之前的值。"
+            "适配器可以使用比全量微调更高的学习率。",
+        ),
+        alias=_ml(
+            "Learning rate",
+            "Tasa de aprendizaje",
+            "Taxa de aprendizado",
+            "Lernrate",
+            "学习率",
+        ),
+    )  # type: ignore
     batch_size: schema_field(
         int_field(ge=1),
         placeholder=1,
@@ -435,55 +518,6 @@ class LoraCausalLMSchema(BaseSchema):
             "Tamanho do lote",
             "Stapelgröße",
             "批次大小",
-        ),
-    )  # type: ignore
-    gradient_accumulation_steps: schema_field(
-        int_field(ge=1),
-        placeholder=8,
-        description=_ml(
-            "Batches whose gradients are added up before each update. The "
-            "update then sees batch size × this many examples, without the "
-            "memory of a batch that large.",
-            "Lotes cuyos gradientes se suman antes de cada actualización. La "
-            "actualización ve entonces tamaño de lote × este número de "
-            "ejemplos, sin la memoria de un lote tan grande.",
-            "Lotes cujos gradientes são somados antes de cada atualização. A "
-            "atualização vê então tamanho do lote × este número de exemplos, "
-            "sem a memória de um lote tão grande.",
-            "Stapel, deren Gradienten vor jeder Aktualisierung addiert werden. "
-            "Die Aktualisierung sieht dann Stapelgröße × diese Anzahl "
-            "Beispiele, ohne den Speicher eines so großen Stapels.",
-            "在每次更新前累加梯度的批次数。每次更新相当于看到 批次大小 × "
-            "该数量 的样本，却不需要那么大批次的内存。",
-        ),
-        alias=_ml(
-            "Gradient accumulation steps",
-            "Pasos de acumulación de gradientes",
-            "Passos de acumulação de gradientes",
-            "Gradientenakkumulationsschritte",
-            "梯度累积步数",
-        ),
-    )  # type: ignore
-    learning_rate: schema_field(
-        float_field(gt=0.0),
-        placeholder=2e-4,
-        description=_ml(
-            "Initial learning rate of the AdamW optimizer. Adapters take "
-            "higher rates than full fine-tuning.",
-            "Tasa de aprendizaje inicial del optimizador AdamW. Los "
-            "adaptadores admiten tasas más altas que el ajuste completo.",
-            "Taxa de aprendizado inicial do otimizador AdamW. Adaptadores "
-            "aceitam taxas mais altas que o ajuste completo.",
-            "Anfängliche Lernrate des AdamW-Optimierers. Adapter vertragen "
-            "höhere Raten als ein vollständiges Fine-Tuning.",
-            "AdamW 优化器的初始学习率。适配器可以使用比全量微调更高的学习率。",
-        ),
-        alias=_ml(
-            "Learning rate",
-            "Tasa de aprendizaje",
-            "Taxa de aprendizado",
-            "Lernrate",
-            "学习率",
         ),
     )  # type: ignore
     max_length: schema_field(
@@ -511,6 +545,43 @@ class LoraCausalLMSchema(BaseSchema):
             "Maximale Länge",
             "最大长度",
         ),
+    )  # type: ignore
+    system_prompt: schema_field(
+        string_field(),
+        placeholder="You are a helpful assistant.",
+        description=_ml(
+            "Instruction given to the model before every example, in training "
+            "and in generation. Leave it empty to use the model's default.",
+            "Indicación que recibe el modelo antes de cada ejemplo, al "
+            "entrenar y al generar. Déjala vacía para usar la del modelo.",
+            "Instrução dada ao modelo antes de cada exemplo, no treinamento e "
+            "na geração. Deixe vazia para usar a do modelo.",
+            "Anweisung an das Modell vor jedem Beispiel, im Training und beim "
+            "Generieren. Leer lassen für die Vorgabe des Modells.",
+            "训练和生成时在每个样本前提供给模型的指令。留空则使用模型默认值。",
+        ),
+        alias=_ml(
+            "System prompt",
+            "Mensaje de sistema",
+            "Mensagem de sistema",
+            "Systemanweisung",
+            "系统提示",
+        ),
+    )  # type: ignore
+    device: schema_field(
+        enum_field(enum=GPU_OR_CPU),
+        placeholder=GPU_OR_CPU_PLACEHOLDER,
+        description=_ml(
+            "Hardware to train and generate on. A language model is very slow on CPU.",
+            "Hardware donde se entrena y se genera. Un modelo de lenguaje es "
+            "muy lento en CPU.",
+            "Hardware onde se treina e se gera. Um modelo de linguagem é "
+            "muito lento em CPU.",
+            "Hardware für Training und Generierung. Ein Sprachmodell ist auf "
+            "der CPU sehr langsam.",
+            "用于训练和生成的硬件。语言模型在 CPU 上非常慢。",
+        ),
+        alias=_ml("Device", "Dispositivo", "Dispositivo", "Gerät", "设备"),
     )  # type: ignore
     lora_r: schema_field(
         int_field(ge=1),
@@ -559,26 +630,297 @@ class LoraCausalLMSchema(BaseSchema):
             "LoRA dropout",
         ),
     )  # type: ignore
-    system_prompt: schema_field(
-        string_field(),
-        placeholder="You are a helpful assistant.",
+    target_modules: schema_field(
+        enum_field(
+            enum=[TARGET_ALL_LINEAR, TARGET_ATTENTION, TARGET_MLP],
+            labels={
+                TARGET_ALL_LINEAR: _ml(
+                    "All linear layers",
+                    "Todas las capas lineales",
+                    "Todas as camadas lineares",
+                    "Alle linearen Schichten",
+                    "所有线性层",
+                ),
+                TARGET_ATTENTION: _ml(
+                    "Attention only",
+                    "Solo atención",
+                    "Só atenção",
+                    "Nur Attention",
+                    "仅注意力层",
+                ),
+                TARGET_MLP: _ml("MLP only", "Solo MLP", "Só MLP", "Nur MLP", "仅 MLP"),
+            },
+        ),
+        placeholder=TARGET_ALL_LINEAR,
         description=_ml(
-            "Instruction given to the model before every example, in training "
-            "and in generation. Leave it empty to use the model's default.",
-            "Indicación que recibe el modelo antes de cada ejemplo, al "
-            "entrenar y al generar. Déjala vacía para usar la del modelo.",
-            "Instrução dada ao modelo antes de cada exemplo, no treinamento e "
-            "na geração. Deixe vazia para usar a do modelo.",
-            "Anweisung an das Modell vor jedem Beispiel, im Training und beim "
-            "Generieren. Leer lassen für die Vorgabe des Modells.",
-            "训练和生成时在每个样本前提供给模型的指令。留空则使用模型默认值。",
+            "Which layers of the base model get an adapter. All linear layers "
+            "learns the most. Attention or MLP only train fewer weights and "
+            "use a little less memory.",
+            "Qué capas del modelo base reciben un adaptador. Todas las capas "
+            "lineales es lo que más aprende. Solo atención o solo MLP entrenan "
+            "menos pesos y usan un poco menos de memoria.",
+            "Quais camadas do modelo base recebem um adaptador. Todas as "
+            "camadas lineares é o que mais aprende. Só atenção ou só MLP "
+            "treinam menos pesos e usam um pouco menos de memória.",
+            "Welche Schichten des Basismodells einen Adapter bekommen. Alle "
+            "linearen Schichten lernen am meisten. Nur Attention oder nur MLP "
+            "trainieren weniger Gewichte und brauchen etwas weniger Speicher.",
+            "基础模型中哪些层加上适配器。所有线性层学得最多；仅注意力层或仅 MLP "
+            "训练的权重更少，内存也略少。",
         ),
         alias=_ml(
-            "System prompt",
-            "Mensaje de sistema",
-            "Mensagem de sistema",
-            "Systemanweisung",
-            "系统提示",
+            "Adapted layers",
+            "Capas adaptadas",
+            "Camadas adaptadas",
+            "Angepasste Schichten",
+            "适配的层",
+        ),
+    )  # type: ignore
+    gradient_accumulation_steps: schema_field(
+        int_field(ge=1),
+        placeholder=8,
+        description=_ml(
+            "Batches whose gradients are added up before each update. The "
+            "update then sees batch size × this many examples, without the "
+            "memory of a batch that large.",
+            "Lotes cuyos gradientes se suman antes de cada actualización. La "
+            "actualización ve entonces tamaño de lote × este número de "
+            "ejemplos, sin la memoria de un lote tan grande.",
+            "Lotes cujos gradientes são somados antes de cada atualização. A "
+            "atualização vê então tamanho do lote × este número de exemplos, "
+            "sem a memória de um lote tão grande.",
+            "Stapel, deren Gradienten vor jeder Aktualisierung addiert werden. "
+            "Die Aktualisierung sieht dann Stapelgröße × diese Anzahl "
+            "Beispiele, ohne den Speicher eines so großen Stapels.",
+            "在每次更新前累加梯度的批次数。每次更新相当于看到 批次大小 × "
+            "该数量 的样本，却不需要那么大批次的内存。",
+        ),
+        alias=_ml(
+            "Gradient accumulation steps",
+            "Pasos de acumulación de gradientes",
+            "Passos de acumulação de gradientes",
+            "Gradientenakkumulationsschritte",
+            "梯度累积步数",
+        ),
+    )  # type: ignore
+    max_steps: schema_field(
+        int_field(ge=0),
+        placeholder=0,
+        description=_ml(
+            "Stop after this many updates, whatever the number of epochs. 0 "
+            "uses the epochs. Useful for a quick try on a large dataset.",
+            "Detener tras este número de actualizaciones, sin importar las "
+            "épocas. 0 usa las épocas. Sirve para una prueba rápida con un "
+            "conjunto grande.",
+            "Parar após este número de atualizações, independentemente das "
+            "épocas. 0 usa as épocas. Serve para um teste rápido com um "
+            "conjunto grande.",
+            "Nach so vielen Aktualisierungen anhalten, unabhängig von den "
+            "Epochen. 0 nutzt die Epochen. Nützlich für einen schnellen Test "
+            "mit einem großen Datensatz.",
+            "在这么多次更新后停止，不管轮数是多少。0 表示按轮数训练。"
+            "适合在大数据集上快速试一试。",
+        ),
+        alias=_ml(
+            "Max steps",
+            "Máximo de pasos",
+            "Máximo de passos",
+            "Maximale Schritte",
+            "最大步数",
+        ),
+    )  # type: ignore
+    lr_scheduler: schema_field(
+        enum_field(
+            enum=[SCHEDULER_LINEAR, SCHEDULER_COSINE, SCHEDULER_CONSTANT],
+            labels={
+                SCHEDULER_LINEAR: _ml("Linear", "Lineal", "Linear", "Linear", "线性"),
+                SCHEDULER_COSINE: _ml("Cosine", "Coseno", "Cosseno", "Kosinus", "余弦"),
+                SCHEDULER_CONSTANT: _ml(
+                    "Constant", "Constante", "Constante", "Konstant", "恒定"
+                ),
+            },
+        ),
+        placeholder=SCHEDULER_LINEAR,
+        description=_ml(
+            "How the learning rate changes during training. Linear lowers it "
+            "steadily to zero (the usual), cosine lowers it along a smooth "
+            "curve, and constant keeps it fixed.",
+            "Cómo cambia la tasa de aprendizaje durante el entrenamiento. "
+            "Lineal la baja de forma pareja hasta cero (lo habitual), coseno "
+            "la baja siguiendo una curva suave y constante la mantiene fija.",
+            "Como a taxa de aprendizado muda durante o treinamento. Linear a "
+            "reduz de forma constante até zero (o habitual), cosseno a reduz "
+            "seguindo uma curva suave e constante a mantém fixa.",
+            "Wie sich die Lernrate während des Trainings ändert. Linear senkt "
+            "sie gleichmäßig auf null (üblich), Kosinus entlang einer sanften "
+            "Kurve, und konstant hält sie fest.",
+            "训练过程中学习率如何变化。线性让它均匀降到零（常用），余弦沿平滑曲线下降，"
+            "恒定则保持不变。",
+        ),
+        alias=_ml(
+            "Learning rate schedule",
+            "Calendario de la tasa de aprendizaje",
+            "Cronograma da taxa de aprendizado",
+            "Lernratenplan",
+            "学习率调度",
+        ),
+    )  # type: ignore
+    warmup_steps: schema_field(
+        int_field(ge=0),
+        placeholder=0,
+        description=_ml(
+            "Updates at the start during which the learning rate rises from "
+            "zero to its value, to avoid large, unstable changes at the "
+            "beginning. 0 starts at the full value.",
+            "Actualizaciones al inicio en que la tasa de aprendizaje sube de "
+            "cero a su valor, para evitar cambios grandes e inestables al "
+            "comienzo. 0 parte con el valor completo.",
+            "Atualizações no início em que a taxa de aprendizado sobe de zero "
+            "até seu valor, para evitar mudanças grandes e instáveis no "
+            "começo. 0 começa com o valor completo.",
+            "Aktualisierungen am Anfang, in denen die Lernrate von null auf "
+            "ihren Wert steigt, um große, instabile Änderungen zu Beginn zu "
+            "vermeiden. 0 beginnt mit dem vollen Wert.",
+            "训练开始时学习率从零升到设定值所用的更新次数，用来避免一开始变化过大、"
+            "不稳定。0 表示一开始就用完整的值。",
+        ),
+        alias=_ml(
+            "Warmup steps",
+            "Pasos de calentamiento",
+            "Passos de aquecimento",
+            "Aufwärmschritte",
+            "预热步数",
+        ),
+    )  # type: ignore
+    weight_decay: schema_field(
+        float_field(ge=0.0),
+        placeholder=0.0,
+        description=_ml(
+            "Pulls the adapter's weights slightly toward zero at each update, "
+            "which can reduce overfitting. 0 turns it off; 0.01 is a common "
+            "value.",
+            "Acerca levemente a cero los pesos del adaptador en cada "
+            "actualización, lo que puede reducir el sobreajuste. 0 lo apaga; "
+            "0,01 es un valor habitual.",
+            "Aproxima levemente de zero os pesos do adaptador a cada "
+            "atualização, o que pode reduzir o sobreajuste. 0 o desliga; 0,01 "
+            "é um valor comum.",
+            "Zieht die Gewichte des Adapters bei jeder Aktualisierung leicht "
+            "Richtung null, was Überanpassung verringern kann. 0 schaltet es "
+            "aus; 0,01 ist ein üblicher Wert.",
+            "每次更新时把适配器的权重稍微拉向零，可以减少过拟合。0 表示关闭；"
+            "0.01 是常用值。",
+        ),
+        alias=_ml(
+            "Weight decay",
+            "Decaimiento de pesos",
+            "Decaimento de pesos",
+            "Gewichtsverfall",
+            "权重衰减",
+        ),
+    )  # type: ignore
+    optimizer: schema_field(
+        enum_field(
+            enum=[OPTIMIZER_ADAMW, OPTIMIZER_ADAMW_8BIT],
+            labels={
+                OPTIMIZER_ADAMW: _ml("AdamW", "AdamW", "AdamW", "AdamW", "AdamW"),
+                OPTIMIZER_ADAMW_8BIT: _ml(
+                    "AdamW 8-bit (GPU only)",
+                    "AdamW de 8 bits (solo GPU)",
+                    "AdamW de 8 bits (só GPU)",
+                    "AdamW 8 Bit (nur GPU)",
+                    "8 位 AdamW（仅 GPU）",
+                ),
+            },
+        ),
+        placeholder=OPTIMIZER_ADAMW,
+        description=_ml(
+            "The algorithm that updates the adapter. AdamW is the usual one. "
+            "AdamW 8-bit keeps its internal state in 8 bits to save memory; "
+            "with a small adapter the saving is small.",
+            "El algoritmo que actualiza el adaptador. AdamW es el habitual. "
+            "AdamW de 8 bits guarda su estado interno en 8 bits para ahorrar "
+            "memoria; con un adaptador pequeño el ahorro es poco.",
+            "O algoritmo que atualiza o adaptador. AdamW é o habitual. AdamW "
+            "de 8 bits guarda seu estado interno em 8 bits para economizar "
+            "memória; com um adaptador pequeno a economia é pouca.",
+            "Der Algorithmus, der den Adapter aktualisiert. AdamW ist üblich. "
+            "AdamW 8 Bit speichert seinen internen Zustand in 8 Bit, um "
+            "Speicher zu sparen; bei einem kleinen Adapter ist die Ersparnis "
+            "gering.",
+            "更新适配器的算法。AdamW 是常用的。8 位 AdamW 用 8 位保存内部状态以节省"
+            "内存；适配器很小时节省不多。",
+        ),
+        alias=_ml("Optimizer", "Optimizador", "Otimizador", "Optimierer", "优化器"),
+    )  # type: ignore
+    gradient_checkpointing: schema_field(
+        bool_field(),
+        placeholder=False,
+        description=_ml(
+            "Recomputes intermediate values during training instead of keeping "
+            "them. It saves memory with long examples or larger batches, at "
+            "the cost of more time.",
+            "Vuelve a calcular valores intermedios durante el entrenamiento en "
+            "vez de guardarlos. Ahorra memoria con ejemplos largos o lotes más "
+            "grandes, a cambio de más tiempo.",
+            "Recalcula valores intermediários durante o treinamento em vez de "
+            "guardá-los. Economiza memória com exemplos longos ou lotes "
+            "maiores, ao custo de mais tempo.",
+            "Berechnet Zwischenwerte während des Trainings neu, statt sie zu "
+            "speichern. Spart Speicher bei langen Beispielen oder größeren "
+            "Stapeln, kostet aber mehr Zeit.",
+            "训练时重新计算中间值而不是保存它们。在样本较长或批次较大时节省内存，"
+            "代价是更多时间。",
+        ),
+        alias=_ml(
+            "Gradient checkpointing",
+            "Gradient checkpointing",
+            "Gradient checkpointing",
+            "Gradient Checkpointing",
+            "梯度检查点",
+        ),
+    )  # type: ignore
+    seed: schema_field(
+        int_field(ge=0),
+        placeholder=42,
+        description=_ml(
+            "Seed of the random choices: the adapter's starting values, the "
+            "order of the examples and the dropout. The same seed and "
+            "hyperparameters give the same adapter; another seed shows how "
+            "much the result depends on chance.",
+            "Semilla de lo aleatorio: los valores iniciales del adaptador, el "
+            "orden de los ejemplos y el dropout. Con la misma semilla y los "
+            "mismos hiperparámetros se obtiene el mismo adaptador; otra "
+            "semilla muestra cuánto depende el resultado del azar.",
+            "Semente do que é aleatório: os valores iniciais do adaptador, a "
+            "ordem dos exemplos e o dropout. Com a mesma semente e os mesmos "
+            "hiperparâmetros obtém-se o mesmo adaptador; outra semente mostra "
+            "o quanto o resultado depende do acaso.",
+            "Startwert des Zufalls: die Anfangswerte des Adapters, die "
+            "Reihenfolge der Beispiele und das Dropout. Gleicher Startwert und "
+            "gleiche Hyperparameter ergeben denselben Adapter; ein anderer "
+            "zeigt, wie sehr das Ergebnis vom Zufall abhängt.",
+            "随机选择的种子：适配器的初始值、样本顺序和 dropout。相同的种子和超参数"
+            "得到相同的适配器；换一个种子可以看出结果在多大程度上取决于随机性。",
+        ),
+        alias=_ml("Seed", "Semilla", "Semente", "Startwert", "随机种子"),
+    )  # type: ignore
+    max_new_tokens: schema_field(
+        int_field(ge=1),
+        placeholder=128,
+        description=_ml(
+            "Maximum tokens of a generated response.",
+            "Máximo de tokens de una respuesta generada.",
+            "Máximo de tokens de uma resposta gerada.",
+            "Maximale Tokens einer generierten Antwort.",
+            "生成回答的最大词元数。",
+        ),
+        alias=_ml(
+            "Max new tokens",
+            "Máximo de tokens nuevos",
+            "Máximo de tokens novos",
+            "Maximale neue Tokens",
+            "最大新词元数",
         ),
     )  # type: ignore
     generation_batch_size: schema_field(
@@ -609,39 +951,6 @@ class LoraCausalLMSchema(BaseSchema):
             "生成批次大小",
         ),
     )  # type: ignore
-    max_new_tokens: schema_field(
-        int_field(ge=1),
-        placeholder=128,
-        description=_ml(
-            "Maximum tokens of a generated response.",
-            "Máximo de tokens de una respuesta generada.",
-            "Máximo de tokens de uma resposta gerada.",
-            "Maximale Tokens einer generierten Antwort.",
-            "生成回答的最大词元数。",
-        ),
-        alias=_ml(
-            "Max new tokens",
-            "Máximo de tokens nuevos",
-            "Máximo de tokens novos",
-            "Maximale neue Tokens",
-            "最大新词元数",
-        ),
-    )  # type: ignore
-    device: schema_field(
-        enum_field(enum=GPU_OR_CPU),
-        placeholder=GPU_OR_CPU_PLACEHOLDER,
-        description=_ml(
-            "Hardware to train and generate on. A language model is very slow on CPU.",
-            "Hardware donde se entrena y se genera. Un modelo de lenguaje es "
-            "muy lento en CPU.",
-            "Hardware onde se treina e se gera. Um modelo de linguagem é "
-            "muito lento em CPU.",
-            "Hardware für Training und Generierung. Ein Sprachmodell ist auf "
-            "der CPU sehr langsam.",
-            "用于训练和生成的硬件。语言模型在 CPU 上非常慢。",
-        ),
-        alias=_ml("Device", "Dispositivo", "Dispositivo", "Gerät", "设备"),
-    )  # type: ignore
     log_validation_every_n_epochs: schema_field(
         none_type(int_field(ge=1)),
         placeholder=None,
@@ -668,31 +977,25 @@ class LoraCausalLMSchema(BaseSchema):
             "每 N 轮记录验证",
         ),
     )  # type: ignore
-    seed: schema_field(
-        int_field(ge=0),
-        placeholder=42,
-        description=_ml(
-            "Seed of the random choices: the adapter's starting values, the "
-            "order of the examples and the dropout. The same seed and "
-            "parameters give the same adapter; another seed shows how much "
-            "the result depends on chance.",
-            "Semilla de lo aleatorio: los valores iniciales del adaptador, el "
-            "orden de los ejemplos y el dropout. Con la misma semilla y los "
-            "mismos parámetros se obtiene el mismo adaptador; otra semilla "
-            "muestra cuánto depende el resultado del azar.",
-            "Semente do que é aleatório: os valores iniciais do adaptador, a "
-            "ordem dos exemplos e o dropout. Com a mesma semente e os mesmos "
-            "parâmetros obtém-se o mesmo adaptador; outra semente mostra o "
-            "quanto o resultado depende do acaso.",
-            "Startwert des Zufalls: die Anfangswerte des Adapters, die "
-            "Reihenfolge der Beispiele und das Dropout. Gleicher Startwert und "
-            "gleiche Parameter ergeben denselben Adapter; ein anderer zeigt, "
-            "wie sehr das Ergebnis vom Zufall abhängt.",
-            "随机选择的种子：适配器的初始值、样本顺序和 dropout。相同的种子和参数"
-            "得到相同的适配器；换一个种子可以看出结果在多大程度上取决于随机性。",
+
+    rules = [
+        Relevance(
+            "quantization",
+            when=Eq(F("method"), QLORA),
+            effect="disable",
+            reason=_ml(
+                "Only QLoRA loads the base model quantized; LoRA keeps it in "
+                "full precision.",
+                "Solo QLoRA carga el modelo base cuantizado; LoRA lo deja en "
+                "precisión completa.",
+                "Só QLoRA carrega o modelo base quantizado; LoRA o mantém em "
+                "precisão completa.",
+                "Nur QLoRA lädt das Basismodell quantisiert; LoRA behält es in "
+                "voller Genauigkeit.",
+                "只有 QLoRA 以量化方式加载基础模型；LoRA 保持全精度。",
+            ),
         ),
-        alias=_ml("Seed", "Semilla", "Semente", "Startwert", "随机种子"),
-    )  # type: ignore
+    ]
 
 
 class _RunProgress(TrainingProgress):
