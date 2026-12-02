@@ -25,6 +25,7 @@ from DashAI.back.models.hugging_face.base_lora_causal_lm import (
     build_messages,
     build_prompt,
     downloaded_revision,
+    tokenize_conversation,
     tokenize_example,
 )
 from DashAI.back.models.hugging_face.qwen25_lora_model import Qwen25_05BInstructLoRA
@@ -243,6 +244,90 @@ def test_an_example_whose_prompt_fills_max_length_is_left_out():
     prompt = build_prompt(tokenizer, build_messages("what is the capital", None, ""))
 
     assert tokenize_example(tokenizer, prompt, "paris", max_length=3) is None
+
+
+# --------------------------------------------------------------------------- #
+# Conversations of several turns
+# --------------------------------------------------------------------------- #
+
+TURNS = [
+    ("what is the capital of france", "paris"),
+    ("what is the capital of chile", "santiago"),
+    ("what colour is the sky", "blue"),
+]
+
+
+def _conversation(n_turns):
+    messages = [{"role": "system", "content": "you are a helpful assistant"}]
+    for question, answer in TURNS[:n_turns]:
+        messages.append({"role": "user", "content": question})
+        messages.append({"role": "assistant", "content": answer})
+    return messages
+
+
+def _learned_spans(labels):
+    """The runs of labels that are learned, each one a list of token ids."""
+    spans, current = [], []
+    for label in labels:
+        if label == IGNORE_INDEX:
+            if current:
+                spans.append(current)
+            current = []
+        else:
+            current.append(label)
+    return spans + [current] if current else spans
+
+
+def test_a_conversation_of_one_turn_is_the_example_of_a_row():
+    tokenizer = _tokenizer()
+    messages = _conversation(1)
+    prompt = build_prompt(tokenizer, messages[:-1])
+
+    assert tokenize_conversation(tokenizer, messages, 100) == tokenize_example(
+        tokenizer, prompt, "paris", 100
+    )
+
+
+@pytest.mark.parametrize("n_turns", [2, 3])
+def test_every_answer_is_learned_and_nothing_else(n_turns):
+    tokenizer = _tokenizer()
+
+    example = tokenize_conversation(tokenizer, _conversation(n_turns), 500)
+
+    learned = [tokenizer.decode(span) for span in _learned_spans(example["labels"])]
+    assert learned == [f"{answer}<|im_end|>" for _, answer in TURNS[:n_turns]]
+
+
+@pytest.mark.parametrize("n_turns", [2, 3])
+def test_the_model_reads_the_conversation_as_the_template_writes_it(n_turns):
+    tokenizer = _tokenizer()
+    messages = _conversation(n_turns)
+
+    example = tokenize_conversation(tokenizer, messages, 500)
+
+    # The template closes the last answer with a line break the model does
+    # not need to read: generation stops at the end-of-turn token.
+    written = tokenizer.apply_chat_template(messages, tokenize=False)
+    assert tokenizer.decode(example["input_ids"]) + "\n" == written
+
+
+def test_a_template_that_rewrites_earlier_answers_is_refused():
+    tokenizer = _tokenizer()
+    # Hides every answer but the last, as some templates do with reasoning.
+    tokenizer.chat_template = (
+        "{% for m in messages %}<|im_start|>{{ m['role'] }}\n"
+        "{% if m['role'] == 'assistant' and not loop.last %}...{% else %}"
+        "{{ m['content'] }}{% endif %}<|im_end|>\n{% endfor %}"
+        "{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
+    )
+
+    with pytest.raises(ValueError, match="rewrites earlier turns"):
+        tokenize_conversation(tokenizer, _conversation(2), 500)
+
+
+def test_a_conversation_without_answers_is_refused():
+    with pytest.raises(ValueError, match="at least one assistant message"):
+        tokenize_conversation(_tokenizer(), _conversation(1)[:-1], 500)
 
 
 def test_the_trainer_never_sees_a_prompt_label(tiny_base):

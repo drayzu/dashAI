@@ -14,15 +14,18 @@ and another library only needs another engine.
 
 How an example becomes training data:
 
-1. The instruction and the optional context become a user message, and the
-   system prompt (a model parameter) a system message.
-2. The tokenizer's chat template turns the messages into the prompt text the
-   model was instruction-tuned with, ending where the assistant's answer
-   starts.
-3. The response, followed by the end-of-turn token, is appended to the prompt.
-4. The labels copy the tokens, but the prompt's are replaced by -100, the
-   value PyTorch's cross-entropy ignores. So the loss only measures how well
-   the model produces the response: it is never trained to write prompts.
+1. The instruction and the optional context become a user message, the
+   system prompt (a hyperparameter) a system message, and the response an
+   assistant message. A conversation of several turns is the same list with
+   more user and assistant messages.
+2. The tokenizer's chat template turns the messages before each assistant
+   message into the prompt text the model was instruction-tuned with, ending
+   where that answer starts.
+3. Each answer, followed by the end-of-turn token, comes after its prompt.
+4. The labels copy the tokens, but everything that is not an answer is
+   replaced by -100, the value PyTorch's cross-entropy ignores. So the loss
+   only measures how well the model produces the answers: it is never
+   trained to write prompts or the user's turns.
 """
 
 import json
@@ -153,13 +156,122 @@ def tokenize_example(
         ``max_length`` tokens. None when the prompt alone fills
         ``max_length``: no response token would be left to learn from.
     """
-    prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
-    response_ids = tokenizer(
-        str(response) + tokenizer.eos_token, add_special_tokens=False
-    )["input_ids"]
+    return _tokenize_pieces(
+        tokenizer,
+        [(prompt, False), (str(response) + tokenizer.eos_token, True)],
+        max_length,
+    )
 
-    input_ids = (prompt_ids + response_ids)[:max_length]
-    labels = ([IGNORE_INDEX] * len(prompt_ids) + response_ids)[:max_length]
+
+def conversation_pieces(tokenizer, messages: List[Dict[str, str]]) -> List[tuple]:
+    """Split a conversation into the text the model reads and the text it learns.
+
+    Every assistant message is learned, each followed by the end-of-turn
+    token. Everything else (the system prompt, the user's turns and the
+    template's own markers) is only read. A conversation with a single
+    assistant message gives exactly the prompt and response of
+    ``tokenize_example``.
+
+    The template renders the messages before each answer. Those texts must
+    grow by appending: the prompt of the second answer has to start with the
+    first prompt and the first answer. A template that rewrites earlier turns
+    (for instance, one that drops the reasoning of past answers) would make
+    the learned tokens differ from the text the model reads, so it is
+    refused.
+
+    Parameters
+    ----------
+    tokenizer : transformers.PreTrainedTokenizerBase
+        A tokenizer with a chat template.
+    messages : list of dict
+        The conversation, each message with a ``role`` and a ``content``.
+
+    Returns
+    -------
+    list of tuple
+        ``(text, learned)`` pieces, in order.
+
+    Raises
+    ------
+    ValueError
+        If there is no assistant message, or the template rewrites earlier
+        turns.
+    """
+    pieces = []
+    read_so_far = ""
+    for position, message in enumerate(messages):
+        if message["role"] != "assistant":
+            continue
+        prompt = build_prompt(tokenizer, messages[:position])
+        if not prompt.startswith(read_so_far):
+            raise ValueError(
+                "The model's chat template rewrites earlier turns of a "
+                "conversation, so the answers cannot be marked for training."
+            )
+        answer = str(message["content"]) + tokenizer.eos_token
+        pieces.append((prompt[len(read_so_far) :], False))
+        pieces.append((answer, True))
+        read_so_far = prompt + answer
+    if not pieces:
+        raise ValueError("A conversation needs at least one assistant message.")
+    return pieces
+
+
+def tokenize_conversation(
+    tokenizer, messages: List[Dict[str, str]], max_length: int
+) -> Optional[Dict[str, List[int]]]:
+    """Tokenize a conversation, with the loss only on the assistant's answers.
+
+    Parameters
+    ----------
+    tokenizer : transformers.PreTrainedTokenizerBase
+        The model's tokenizer.
+    messages : list of dict
+        The conversation, ending in or containing assistant messages.
+    max_length : int
+        Maximum tokens of the whole conversation.
+
+    Returns
+    -------
+    dict or None
+        As ``tokenize_example``: None when nothing to learn is left within
+        ``max_length``.
+    """
+    return _tokenize_pieces(
+        tokenizer, conversation_pieces(tokenizer, messages), max_length
+    )
+
+
+def _tokenize_pieces(
+    tokenizer, pieces: List[tuple], max_length: int
+) -> Optional[Dict[str, List[int]]]:
+    """Tokenize text pieces, learning only from the ones marked as learned.
+
+    Each piece is tokenized on its own so it is known exactly which tokens
+    belong to it.
+
+    Parameters
+    ----------
+    tokenizer : transformers.PreTrainedTokenizerBase
+        The model's tokenizer.
+    pieces : list of tuple
+        ``(text, learned)`` pairs, in order.
+    max_length : int
+        Maximum tokens of the example.
+
+    Returns
+    -------
+    dict or None
+        ``input_ids``, ``attention_mask`` and ``labels``, cut to
+        ``max_length``. None when no learned token fits.
+    """
+    input_ids, labels = [], []
+    for text, learned in pieces:
+        ids = tokenizer(text, add_special_tokens=False)["input_ids"]
+        input_ids += ids
+        labels += ids if learned else [IGNORE_INDEX] * len(ids)
+
+    input_ids, labels = input_ids[:max_length], labels[:max_length]
     if all(label == IGNORE_INDEX for label in labels):
         return None
     return {
@@ -758,9 +870,20 @@ class LoraCausalLMMixin(HFPretrainedDownloadMixin, InstructionTuningModel):
             the rows left out or cut (see ``count_examples``).
         """
         responses = list(y[y.column_names[0]])
+        # Each row is a conversation of a single turn: the same code will
+        # train on conversations of several turns (OE5).
         examples = [
-            tokenize_example(self.tokenizer, prompt, response, self.max_length)
-            for prompt, response in zip(self.prompts(x), responses, strict=True)
+            tokenize_conversation(
+                self.tokenizer,
+                [
+                    *build_messages(instruction, context, self.system_prompt),
+                    {"role": "assistant", "content": response},
+                ],
+                self.max_length,
+            )
+            for (instruction, context), response in zip(
+                _rows(x), responses, strict=True
+            )
         ]
         return [example for example in examples if example is not None]
 
